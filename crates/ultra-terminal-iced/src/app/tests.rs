@@ -1,6 +1,38 @@
 use super::*;
 
 #[test]
+fn project_launch_persists_before_background_root_preparation_finishes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let project = root.join("project");
+    std::fs::create_dir(&project).unwrap();
+    let paths = persistence::CandidatePaths::for_config_dir(root.join("state"));
+    let mut startup = persistence::load_startup_from(paths.clone());
+    startup.config.default_directory = root;
+    startup.config.shell = "/bin/sh".into();
+
+    // Leave the startup tasks unpolled, as if Git discovery were still waiting.
+    let (mut app, _tasks) = App::boot_from(startup, LaunchMode::Project(project.clone()), true);
+    assert_eq!(app.active_project().root(), project);
+    assert!(app.workbench.persistence_due.is_some());
+    app.workbench.persistence_due = Some(Instant::now());
+    app.persist_if_due();
+    drop(app);
+
+    let saved = persistence::load_startup_from(paths);
+    assert!(saved.workspace.is_some());
+    let (restored, _) = App::boot_from(saved, LaunchMode::Normal, true);
+    assert_eq!(restored.active_project().root(), project);
+    assert!(
+        restored
+            .workbench
+            .projects
+            .iter()
+            .any(|p| p.terminal_workspace)
+    );
+}
+
+#[test]
 fn standalone_terminal_survives_close_and_restore_alongside_same_root_project() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
