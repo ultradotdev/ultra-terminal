@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/ultra-terminal-core",
+  "crates/ultra-terminal-iced",
+  "crates/ultra-terminal-theme",
+]
+default-members = ["crates/ultra-terminal-iced"]
+exclude = ["legacy/egui", "spikes/iced-feasibility"]
+
+[workspace.package]
+version = "0.5.1"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/ultradotdev/ultra-terminal"
+homepage = "https://github.com/ultradotdev/ultra-terminal"
+authors = ["Keith"]
+
+[patch.crates-io]
+iced_widget = { path = "crates/ultra-terminal-iced/vendor/iced_widget" }
+vt100 = { path = "vendor/vt100" }

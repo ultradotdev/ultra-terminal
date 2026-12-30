@@ -1,0 +1,19 @@
+[package]
+name = "ultra-terminal-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Shared color and theme model for Ultra Terminal."
+publish = false
+
+[features]
+default = []
+ultra-themes = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"

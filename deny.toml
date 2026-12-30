@@ -1,0 +1,11 @@
+[advisories]
+yanked = "deny"
+
+# Maintenance notices only. Reassess these dependencies before each release.
+# A new advisory for any of these crates still fails the security check.
+ignore = [
+  { id = "RUSTSEC-2025-0141", reason = "Syntect and two-face use bincode for bundled syntax data. We do not load user-supplied binary grammars." },
+  { id = "RUSTSEC-2024-0320", reason = "Syntect parses the compiled-in Ultra Markdown grammar with yaml-rust. Project files cannot supply grammar definitions." },
+  { id = "RUSTSEC-2024-0436", reason = "The wgpu Metal backend uses paste as a build-time macro. Revisit with the next Iced and wgpu update." },
+  { id = "RUSTSEC-2026-0192", reason = "fontdb and terminal metrics use ttf-parser for installed fonts. Reassess when replacing fontdb and the metrics reader together." },
+]

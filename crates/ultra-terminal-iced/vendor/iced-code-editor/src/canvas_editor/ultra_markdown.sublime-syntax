@@ -1,0 +1,29 @@
+%YAML 1.2
+---
+name: Ultra Markdown with Front Matter
+file_extensions:
+  - ultra-md
+scope: text.html.markdown.ultra
+contexts:
+  main:
+    - match: '^---\s*$'
+      scope: punctuation.section.front-matter.begin.yaml
+      set: yaml-front-matter
+    - match: '^\+\+\+\s*$'
+      scope: punctuation.section.front-matter.begin.toml
+      set: toml-front-matter
+    - include: scope:text.html.markdown
+  yaml-front-matter:
+    - meta_scope: meta.front-matter.yaml
+    - match: '^---\s*$'
+      scope: punctuation.section.front-matter.end.yaml
+      set: markdown-body
+    - include: scope:source.yaml
+  toml-front-matter:
+    - meta_scope: meta.front-matter.toml
+    - match: '^\+\+\+\s*$'
+      scope: punctuation.section.front-matter.end.toml
+      set: markdown-body
+    - include: scope:source.toml
+  markdown-body:
+    - include: scope:text.html.markdown

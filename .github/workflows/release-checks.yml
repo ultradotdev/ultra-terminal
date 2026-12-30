@@ -1,0 +1,71 @@
+name: Release checks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 10 * * 1'
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*', '[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  release-source:
+    if: github.event_name != 'schedule'
+    name: Release source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Verify product metadata and locked macOS dependencies
+        run: |
+          if ! command -v rg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
+          # The offline cargo tree check also resolves host dependencies on Linux.
+          cargo fetch --locked
+          scripts/check_release_package.sh --source-only
+      - name: Check packaging scripts
+        run: |
+          for script in scripts/{build_macos_app,create_dmg,check_release_package}.sh; do
+            bash -n "$script"
+          done
+          python3 -m py_compile scripts/*.py
+          shellcheck --severity=error scripts/*.sh
+
+  terminal-core:
+    if: github.event_name != 'schedule'
+    name: Terminal core (macOS)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test native PTYs, input and rendering
+        run: cargo test --locked -p ultra-terminal-core -- --test-threads=1
+      - name: Test third-party themes without private assets
+        run: cargo test --locked -p ultra-terminal-theme
+      - name: Check terminal core with Clippy
+        run: cargo clippy --locked -p ultra-terminal-core --all-targets -- -D clippy::correctness
+
+  advisories:
+    name: RustSec advisories (Apple Silicon)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
+        with:
+          arguments: --locked --target aarch64-apple-darwin
+          command: check advisories

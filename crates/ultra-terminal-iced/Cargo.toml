@@ -1,0 +1,110 @@
+[package]
+name = "ultra-terminal-iced"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Ultra Terminal, a native macOS terminal workspace for shells, editors, Git, and coding agents."
+publish = false
+default-run = "ultra-terminal-iced"
+
+[package.metadata.ultra-terminal]
+source-name = "Terminal Workspace"
+source-identifier = "org.community.terminalworkspace"
+display-name = "Ultra Terminal"
+bundle-identifier = "dev.ultra.terminal"
+minimum-macos-version = "13.0"
+release-target = "aarch64-apple-darwin"
+release-architecture = "arm64"
+
+[features]
+default = []
+ultra-themes = ["ultra-terminal-theme/ultra-themes", "ultra-terminal-core/official-branding"]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+crossbeam-channel = "0.5"
+directories = "6"
+futures = "0.3"
+fontdb = "0.23"
+ignore = "0.4"
+iced = { version = "0.14", features = ["advanced", "canvas", "image-without-codecs", "tokio"] }
+iced-code-editor = { path = "vendor/iced-code-editor", features = ["two-face"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+lucide-icons = { version = "1.24", features = ["iced"] }
+mundy = { version = "0.2", default-features = false, features = ["async-io", "reduced-motion"] }
+notify-debouncer-mini = "0.7"
+png = "0.18"
+rfd = "0.15"
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10"
+shell-words = "1"
+syn = { version = "2", features = ["full", "visit"] }
+syntect = { version = "5", default-features = false, features = ["default-themes", "regex-onig"] }
+tempfile = "3"
+tokio = { version = "1.53.3", features = ["rt", "rt-multi-thread", "time"] }
+ttf-parser = "0.25"
+two-face = { version = "0.5", features = ["syntect-onig"] }
+ultra-terminal-core = { path = "../ultra-terminal-core" }
+ultra-terminal-theme = { path = "../ultra-terminal-theme" }
+unicode-segmentation = "1"
+ureq = { version = "2", default-features = false, features = ["json"] }
+uuid = { version = "1", features = ["v4"] }
+url = "2.5.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+fsevent-sys = "4.1"
+block2 = "0.5.1"
+block2-06 = { package = "block2", version = "0.6.2" }
+objc2 = "0.5.2"
+objc2-06 = { package = "objc2", version = "0.6.4" }
+objc2-app-kit = { version = "0.2.2", features = [
+    "NSApplication",
+    "NSButton",
+    "NSCell",
+    "NSControl",
+    "NSEvent",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+] }
+objc2-app-kit-06 = { package = "objc2-app-kit", version = "0.3.2", features = [
+    "NSBitmapImageRep",
+    "NSColor",
+    "NSColorSpace",
+    "NSImage",
+    "NSImageRep",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+    "objc2-quartz-core",
+] }
+objc2-foundation = { version = "0.2.2", features = [
+    "NSGeometry",
+    "NSNotification",
+    "NSObject",
+    "NSOperation",
+    "NSString",
+    "block2",
+] }
+objc2-web-kit-06 = { package = "objc2-web-kit", version = "0.3.2", features = ["WKSnapshotConfiguration", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "block2"] }
+objc2-foundation-06 = { package = "objc2-foundation", version = "0.3.2", features = ["NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSRunLoop", "NSSet", "NSTimer", "NSURL", "NSString", "block2"] }
+objc2-quartz-core-06 = { package = "objc2-quartz-core", version = "0.3.2", default-features = false, features = ["CALayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
+wry = { version = "=0.56.1", default-features = false, features = ["os-webview"] }
+
+[dev-dependencies]
+ultra-terminal-core = { path = "../ultra-terminal-core", features = ["test-fixtures"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }

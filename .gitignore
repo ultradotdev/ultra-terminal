@@ -1,0 +1,46 @@
+target/
+/.ultra/
+/dist/
+/tmp/
+.DS_Store
+
+# Agent / AI tooling internals
+.cortex/
+.eva/
+.agents/
+.cursor/
+CLAUDE.md
+AGENTS.md
+context/
+
+# JS tooling (not part of Rust project)
+node_modules/
+package.json
+package-lock.json
+
+# Cortex local hook config
+.claude/settings.local.json
+.claude/hooks/cortex-*.sh
+.claude/agents/cortex-capture.md
+.claude/worktrees/
+
+# Cortex local hook config
+.codex/config.toml
+.codex/hooks.json
+.codex/hooks/cortex-*.sh
+
+# Local integrations, signing material and review output
+/.mcp.json
+/.opencode/
+/.claude/
+/.codex/
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.key
+*.mobileprovision
+*.provisionprofile
+/artifacts/ui-delivery/logs/
+/artifacts/ui-delivery-history/

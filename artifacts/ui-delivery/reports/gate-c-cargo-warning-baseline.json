@@ -1,0 +1,618 @@
+{
+  "schema": 1,
+  "command": "cargo check --manifest-path crates/ultra-terminal-iced/Cargo.toml -p ultra-terminal-iced",
+  "policy": "Every intentional warning is exact, categorized, and reviewed. New, removed, changed, or unclassified warnings fail this gate.",
+  "categories": [
+    {
+      "id": "agent-provider-reserve",
+      "rationale": "Provider lifecycle and future provider-native action interfaces retained for post-release work."
+    },
+    {
+      "id": "controller-route-reserve",
+      "rationale": "Typed controller routes retained to keep command and effect ownership centralized."
+    },
+    {
+      "id": "git-domain-reserve",
+      "rationale": "Local Git domain variants retained for complete repository and recovery modeling."
+    },
+    {
+      "id": "legacy-shared-git-reserve",
+      "rationale": "Shared parser retained by the legacy status surface while the Iced target imports the module."
+    },
+    {
+      "id": "theme-api-reserve",
+      "rationale": "Theme projection entry points retained for the shared command and preferences surfaces."
+    },
+    {
+      "id": "shared-ui-reserve",
+      "rationale": "Shared primitives and layout states retained for the Layer 11 leaf-control audit."
+    },
+    {
+      "id": "workspace-domain-reserve",
+      "rationale": "Typed workspace operations retained for persistence migration and exact-scope controllers."
+    }
+  ],
+  "warnings": [
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/mod.rs",
+      "message": "field `browse_root` is never read",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/mod.rs",
+      "message": "methods `catalogs` and `refresh_in_flight` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/mod.rs",
+      "message": "methods `rename`, `archive`, and `delete` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/mod.rs",
+      "message": "struct `AgentActionContext` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/mod.rs",
+      "message": "variant `Unsupported` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/process.rs",
+      "message": "associated items `ready_for_home` and `variable` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/process.rs",
+      "message": "method `variable` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/codex.rs",
+      "message": "constant `COMMAND_TIMEOUT` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/codex.rs",
+      "message": "function `command_error` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/mock.rs",
+      "message": "associated function `write_sessions` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/opencode.rs",
+      "message": "associated items `start` and `request` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/opencode.rs",
+      "message": "constant `API_START_TIMEOUT` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/opencode.rs",
+      "message": "function `encode_path` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/opencode.rs",
+      "message": "function `with_api` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "agent-provider-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/agents/providers/opencode.rs",
+      "message": "struct `OpenCodeApi` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/effects.rs",
+      "message": "field `id` is never read",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/effects.rs",
+      "message": "variant `ToggleRestoreWorkspace` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/effects.rs",
+      "message": "variants `Debounced` and `Immediate` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/effects.rs",
+      "message": "variants `Dismiss` and `Show` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/effects.rs",
+      "message": "variants `PresentDialog`, `Persist`, `RefreshLayout`, and `CloseWindow` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/effects.rs",
+      "message": "variants `RefreshWorkbench` and `RefreshInspector` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "associated functions `NormalWindowWidthChanged` and `NormalWindowHeightChanged` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "field `1` is never read",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "multiple associated items are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "variant `Toggle` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "variants `NormalWindowWidthChanged` and `NormalWindowHeightChanged` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "variants `PaneTabDragCancelled`, `PaneSplitResizeCancelled`, `GitLoaded`, `GitWorktreeCreateDialogOpened`, and `GitActionRequested` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "controller-route-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/app/messages.rs",
+      "message": "variants `SelectMode` and `TogglePane` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "associated function `from_loaded` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "constant `GIT_CATALOG_TIME_BUDGET_MS` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "function `load_conflicted_paths` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "function `snapshot_fingerprint` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "function `validate_worktree_path` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `abbreviated` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `branch_catalog` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `has_upstream` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `last_record_budget_satisfied` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `line_change_counts` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `message` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `push_batch` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "method `stats_state` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "methods `presentation_generation` and `presentation_reconciling` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "struct `GitBranchCatalogRequest` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "struct `GitBranchCatalog` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "variant `BranchCatalog` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "variant `Unknown` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "variants `Busy` and `NoUpstream` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "git-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/git.rs",
+      "message": "variants `Push`, `Pull`, `CheckoutBranch`, and `CreateBranch` are never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "legacy-shared-git-reserve",
+      "code": "dead_code",
+      "file": "src/git_shared.rs",
+      "message": "function `count_statuses` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "legacy-shared-git-reserve",
+      "code": "dead_code",
+      "file": "src/git_shared.rs",
+      "message": "struct `StatusCounts` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/code_surface.rs",
+      "message": "methods `view_embedded` and `view_embedded_windowed` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "associated function `resolve` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "associated function `view_at_height` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "associated function `view` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "function `overlay_menu_at_width` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "function `overlay_menu` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "function `owned_action_button` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "function `selected_icon_button` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "struct `InspectorModeControl` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "variant `Focused` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/controls.rs",
+      "message": "variant `Toggle` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/focus.rs",
+      "message": "methods `is_terminal`, `set_terminal`, `set_agent`, `set_editor`, and `capture_in` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/layout.rs",
+      "message": "associated functions `resolve_utility` and `resolve_utility_with_fraction` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/layout.rs",
+      "message": "method `has_pending_timer` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/layout.rs",
+      "message": "method `toggled` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/layout.rs",
+      "message": "variant `Overlay` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/metrics.rs",
+      "message": "associated constants `NORMAL_WINDOW_WIDTH_STEP`, `NORMAL_WINDOW_HEIGHT_STEP`, `TAB_WIDTH`, and `CONTENT_TAB_WIDTH` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/workbench_shell.rs",
+      "message": "associated function `resolve_at_scale` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/workbench_shell.rs",
+      "message": "method `vertical_bounds_at_scale` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "shared-ui-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/ui/workbench_shell.rs",
+      "message": "variant `Disabled` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "theme-api-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/palette.rs",
+      "message": "function `set_builtin_theme` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "theme-api-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/palette.rs",
+      "message": "function `terminal_theme` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "field `capabilities` is never read",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "field `message` is never read",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "field `requested_root` is never read",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "method `persisted_key` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "method `runtime_mut` is never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "methods `terminal_count` and `remove_general_pane` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "methods `validate_tab_transfer_collapsing_source` and `inspector_pane_scope` are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "multiple methods are never used",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "variant `Before` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "variant `Stale` is never constructed",
+      "target": "ultra-terminal-iced"
+    },
+    {
+      "category": "workspace-domain-reserve",
+      "code": "dead_code",
+      "file": "crates/ultra-terminal-iced/src/workspace.rs",
+      "message": "variants `SelectTab` and `CloseTab` are never constructed",
+      "target": "ultra-terminal-iced"
+    }
+  ]
+}

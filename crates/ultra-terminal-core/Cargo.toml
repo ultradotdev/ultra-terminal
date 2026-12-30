@@ -1,0 +1,24 @@
+[package]
+name = "ultra-terminal-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Terminal protocol and PTY core for Ultra Terminal."
+publish = false
+
+[dependencies]
+anyhow = "1"
+crossbeam-channel = "0.5"
+libc = "0.2"
+portable-pty = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+vt100 = "0.16"
+
+[features]
+official-branding = []
+# Fixed palettes for downstream unit tests; never enabled for the app build.
+test-fixtures = []
