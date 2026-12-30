@@ -4323,6 +4323,8 @@ impl App {
                 self.workbench.active_project = self.workbench.projects.len() - 1;
                 self.sync_workspace_grids();
                 self.resize_visible_general_workspaces();
+                // The project is open even if Git discovery or watcher setup stalls.
+                self.mark_persistence();
                 self.prepare_project_root(id, root)
             }
             Err(error) => {
