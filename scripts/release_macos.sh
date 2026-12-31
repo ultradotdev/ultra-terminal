@@ -15,12 +15,21 @@ grep -Fq "($theme_commit)" docs/Ultra-Theme-License.md ||
   { echo 'Use a fresh checkout to preserve previous release evidence.' >&2; exit 1; }
 export CODESIGN_IDENTITY='Developer ID Application: Zorz LLC (WN53UUCY94)'
 scripts/check_release_package.sh --source-only
+releases=https://github.com/ultradotdev/ultra-terminal/releases
+export UPDATE_FEED_URL="$releases/latest/download/appcast.xml"
+sdk="$(scripts/sparkle/sdk.sh)"
+UPDATE_PUBLIC_KEY="$("$sdk/bin/generate_keys" --account dev.ultra.terminal -p)"
+[[ "$UPDATE_PUBLIC_KEY" == "$(cat scripts/sparkle/production.pub)" ]] ||
+  { echo 'Sparkle public key differs from the pinned production key. Check the signing Keychain.' >&2; exit 1; }
+export UPDATE_PUBLIC_KEY
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null
 scripts/build_macos_app.sh --official --app-only
 report=dist/release-package-report.json
 app='dist/Ultra Terminal.app'
 version=$(/usr/bin/python3 -c 'import json; print(json.load(open("dist/release-package-report.json"))["version"])')
 dmg="dist/Ultra Terminal-$version-arm64.dmg"
+asset="Ultra-Terminal-$version-arm64.dmg"
+UPDATE_DMG_URL="$releases/download/v$version/$asset"
 
 submit() {
   local file="$1" receipt="$2"
@@ -61,9 +70,18 @@ for name, entry in [('app', report), ('dmg', report['dmg'])]:
 report['dmg']['sha256'] = hashlib.sha256(dmg.read_bytes()).hexdigest()
 path.write_text(json.dumps(report, indent=2) + '\n')
 PY
+build="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
+# Stapling changes the archive. Sign only the final bytes delivered to clients.
+/usr/bin/python3 scripts/sparkle/appcast.py "$dmg" "$UPDATE_DMG_URL" "$build" "$version" \
+  --sdk "$sdk" --output dist/appcast.xml
 scripts/check_release_package.sh --production
 cd dist
 shasum -a 256 "${dmg#dist/}" > SHA256SUMS
 shasum -a 256 -c SHA256SUMS
-mkdir -p Casks
+# GitHub normalizes spaces in filenames. Stage the exact release asset names
+# and regenerate the checksum manifest for the downloaded filenames.
+mkdir -p github Casks
+cp "${dmg#dist/}" "github/$asset"
+cp appcast.xml github/
+(cd github && shasum -a 256 "$asset" appcast.xml >SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 /usr/bin/python3 ../scripts/homebrew_cask.py "${dmg#dist/}" > Casks/ultra-terminal.rb

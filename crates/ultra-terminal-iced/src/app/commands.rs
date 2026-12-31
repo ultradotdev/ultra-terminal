@@ -393,6 +393,7 @@ pub(crate) enum CommandScopeRequirement {
 pub(crate) enum CommandRoute {
     Internal,
     Quit,
+    CheckForUpdates,
     OpenHelp,
     StartTour,
     Undo,
@@ -786,6 +787,7 @@ const fn labeled_placement(
 fn native_menu_placement(id: &'static str) -> NativeMenuVisibility {
     use NativeMenu as M;
     match id {
+        "application.updates.check" => placement(M::Application, None, 0, 0),
         "application.quit" => placement(M::Application, None, 3, 0),
         "application.preferences.open" => {
             labeled_placement(M::Application, None, 0, 0, "Preferences…")
@@ -2034,6 +2036,20 @@ fn command_descriptors() -> Vec<CommandDescriptor> {
             route: R::Internal,
             repeatable: false,
         });
+    }
+    if crate::updates::AVAILABLE {
+        commands.push(descriptor(
+            "application.updates.check",
+            C::Application,
+            "Check for Updates…",
+            "Check for a newer signed release of Ultra Terminal",
+            &["upgrade", "version"],
+            Icon::Download,
+            O::Shell,
+            S::Application,
+            R::CheckForUpdates,
+            None,
+        ));
     }
     commands
 }

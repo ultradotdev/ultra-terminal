@@ -4,7 +4,7 @@
 
 **A Mac terminal that remembers how you work on each project.**
 
-Apple Silicon · macOS 13+ · 0.5.1 prerelease
+Apple Silicon · macOS 13+ · 0.5.2 prerelease
 
 [Build from source](#build-and-run) · [User guide](docs/user-guide.md) · [What’s new](CHANGELOG.md)
 
@@ -69,7 +69,7 @@ right. Replay it anytime from **Help → Take the Tour**.
 
 ## Source build
 
-**0.5.1 is in private review.** You’ll need an Apple Silicon Mac running
+**0.5.2 is in private review.** You’ll need an Apple Silicon Mac running
 macOS 13 or later, Xcode Command Line Tools, Git, a current Rust toolchain
 with the `aarch64-apple-darwin` target. Agent CLIs are optional.
 

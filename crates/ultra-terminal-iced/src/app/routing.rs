@@ -905,6 +905,7 @@ impl App {
                     .notifications
                     .retain(|notification| notification.id != id);
             }
+            ShellMessage::UpdateModeSelected(mode) => crate::updates::set_mode(mode),
             ShellMessage::Tour(action) => self.advance_tour(action),
             ShellMessage::NotificationTick => {
                 let now = Instant::now();

@@ -65,7 +65,32 @@ impl App {
 
     pub(in crate::app) fn preferences_content_view(&self) -> Element<'_, Message> {
         let content = match self.preferences.category {
-            PreferencesCategory::General => column![
+            PreferencesCategory::General => self.preferences_general_view(),
+            PreferencesCategory::Appearance => self.preferences_appearance_view(),
+            PreferencesCategory::Terminal => self.preferences_terminal_view(),
+            PreferencesCategory::Workspace => self.preferences_workspace_view(),
+            PreferencesCategory::Keybindings => self.preferences_keybindings_view(),
+        };
+        if self.preferences.category == PreferencesCategory::Keybindings {
+            return content;
+        }
+        let Some(error) = &self.preferences.shortcut_error else {
+            return content;
+        };
+        column![
+            container(text(error).size(Typography::SECONDARY))
+                .padding(Metrics::SPACE_3)
+                .width(Length::Fill)
+                .style(palette::inline_error),
+            content,
+        ]
+        .spacing(Metrics::SPACE_2)
+        .into()
+    }
+
+    fn preferences_general_view(&self) -> Element<'_, Message> {
+        use crate::updates::Mode;
+        let general = column![
                 controls::section_heading(
                     "General",
                     "Startup behavior and the default project location.",
@@ -138,29 +163,37 @@ impl App {
                     )
                     .into(),
                 ),
-            ]
-            .spacing(Metrics::SPACE_2)
-            .into(),
-            PreferencesCategory::Appearance => self.preferences_appearance_view(),
-            PreferencesCategory::Terminal => self.preferences_terminal_view(),
-            PreferencesCategory::Workspace => self.preferences_workspace_view(),
-            PreferencesCategory::Keybindings => self.preferences_keybindings_view(),
-        };
-        if self.preferences.category == PreferencesCategory::Keybindings {
-            return content;
+            ].spacing(Metrics::SPACE_2);
+        if !crate::updates::AVAILABLE {
+            return general.into();
         }
-        let Some(error) = &self.preferences.shortcut_error else {
-            return content;
-        };
-        column![
-            container(text(error).size(Typography::SECONDARY))
-                .padding(Metrics::SPACE_3)
-                .width(Length::Fill)
-                .style(palette::inline_error),
-            content,
+        let mode = crate::updates::mode();
+        let choices = [
+            ("Manual", Mode::Manual),
+            ("Notify", Mode::Notify),
+            ("On quit", Mode::OnQuit),
         ]
-        .spacing(Metrics::SPACE_2)
-        .into()
+        .map(|(label, value)| controls::SegmentSpec {
+            label,
+            selected: mode == value,
+            message: Message::UpdateModeSelected(value),
+        });
+        general
+            .push(controls::section_heading(
+                "Updates",
+                concat!("Ultra Terminal ", env!("CARGO_PKG_VERSION")),
+            ))
+            .push(controls::setting_row(
+                "Automatic updates",
+                "Check daily and notify me, or download updates and install when I quit.",
+                controls::PreferenceSegmentedControl::view(choices),
+            ))
+            .push(controls::preference_action_button(
+                "Check for Updates…",
+                self.command_message("application.updates.check"),
+                ActionKind::Neutral,
+            ))
+            .into()
     }
 
     fn preferences_appearance_view(&self) -> Element<'_, Message> {

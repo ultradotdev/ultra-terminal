@@ -1772,6 +1772,10 @@ impl App {
         };
         match route {
             CommandRoute::Internal => Task::none(),
+            CommandRoute::CheckForUpdates => {
+                crate::updates::check();
+                Task::none()
+            }
             CommandRoute::Quit => self.window.preview_window_id.map_or_else(Task::none, |id| {
                 self.update(Message::WindowCloseRequested(id))
             }),
@@ -3332,6 +3336,7 @@ impl App {
         // snapshot are final. Cancelling a prompt must leave every tab live.
         #[cfg(not(test))]
         ultra_terminal_core::shutdown::shutdown();
+        crate::updates::finish_quit();
         window::close(id)
     }
 

@@ -45,7 +45,7 @@ assert product["source-identifier"] == "org.community.terminalworkspace"
 assert os.environ["APP_NAME"] == "Ultra Terminal"
 assert os.environ["APP_ID"] == "dev.ultra.terminal"
 version = os.environ["VERSION"]
-assert version == "0.5.1"
+assert version == "0.5.2"
 assert f"## [{version}]" in (root / "CHANGELOG.md").read_text()
 assert version in (root / "README.md").read_text()
 if os.environ.get("GITHUB_REF_TYPE") == "tag":
@@ -150,7 +150,7 @@ import sys
 report = json.loads(pathlib.Path(sys.argv[1]).read_text())
 assert report["product"] == "Ultra Terminal"
 assert report["bundle_identifier"] == "dev.ultra.terminal"
-assert report["version"] == "0.5.1"
+assert report["version"] == "0.5.2"
 assert report["minimum_macos"] == "13.0"
 assert report["target"] == "aarch64-apple-darwin"
 assert report["architectures"] == ["arm64"]
@@ -163,6 +163,30 @@ signed = subprocess.check_output(["codesign", "-d", "--entitlements", ":-", sys.
 assert plistlib.loads(signed) == expected, "Unexpected signed entitlements"
 assert plistlib.loads(report["signing"]["entitlements"].encode()) == expected
 production = sys.argv[4] == "1"
+if production:
+    import xml.etree.ElementTree as ET
+    contents = pathlib.Path(sys.argv[2]) / "Contents"
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    assert (contents / "Frameworks/Sparkle.framework/Sparkle").is_file()
+    assert (contents / "Resources/Sparkle-LICENSE").is_file()
+    assert all(info.get(k) is True for k in (
+        "SURequireSignedFeed", "SUVerifyUpdateBeforeExtraction", "SURequireFeedBundleIdentifier"))
+    releases = "https://github.com/ultradotdev/ultra-terminal/releases"
+    assert info["SUFeedURL"] == f"{releases}/latest/download/appcast.xml"
+    pin = pathlib.Path(sys.argv[1]).resolve().parents[1] / "scripts/sparkle/production.pub"
+    assert info["SUPublicEDKey"] == pin.read_text().strip()
+    feed = pathlib.Path(sys.argv[1]).parent / "appcast.xml"
+    ns = {"s": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
+    channel = ET.parse(feed).find("channel")
+    assert channel.findtext("s:bundleIdentifier", namespaces=ns) == info["CFBundleIdentifier"]
+    item = channel.find("item")
+    assert item.findtext("s:version", namespaces=ns) == info["CFBundleVersion"]
+    assert item.findtext("s:shortVersionString", namespaces=ns) == info["CFBundleShortVersionString"]
+    enclosure = item.find("enclosure")
+    assert int(enclosure.attrib["length"]) == pathlib.Path(sys.argv[3]).stat().st_size
+    version = report["version"]
+    assert enclosure.attrib["url"] == f"{releases}/download/v{version}/Ultra-Terminal-{version}-arm64.dmg"
+    assert enclosure.attrib["{" + ns["s"] + "}edSignature"]
 assert report["notarized"] is production
 assert report["stapled"] is production
 assert pathlib.Path(report["dmg"]["path"]) == pathlib.Path(sys.argv[3])

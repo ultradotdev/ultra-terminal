@@ -25,6 +25,7 @@ mod terminal_canvas;
 mod terminal_input;
 mod ui;
 mod ui_capture;
+mod updates;
 mod window_state;
 mod workspace;
 

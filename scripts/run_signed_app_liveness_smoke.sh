@@ -45,12 +45,16 @@ trap cleanup EXIT
 
 mkdir -p "$FIXTURE_ROOT" "$(dirname "$REPORT_PATH")"
 ditto "$SOURCE_APP" "$CANDIDATE_APP"
-/usr/libexec/PlistBuddy -c \
-  "Set :CFBundleIdentifier dev.ultra.terminal.test.gate-e-liveness.p$$" \
-  "$CANDIDATE_APP/Contents/Info.plist"
-codesign --force --deep --options runtime --sign - \
-  --entitlements "$ROOT/assets/UltraTerminal.entitlements" \
-  "$CANDIDATE_APP" >/dev/null
+# Preserve the Developer ID of the app and its nested Sparkle code. The
+# explicit fixture root isolates workspace state from the installed app.
+if [[ ! -d "$CANDIDATE_APP/Contents/Frameworks/Sparkle.framework" ]]; then
+  /usr/libexec/PlistBuddy -c \
+    "Set :CFBundleIdentifier dev.ultra.terminal.test.gate-e-liveness.p$$" \
+    "$CANDIDATE_APP/Contents/Info.plist"
+  codesign --force --deep --options runtime --sign - \
+    --entitlements "$ROOT/assets/UltraTerminal.entitlements" \
+    "$CANDIDATE_APP" >/dev/null
+fi
 codesign --verify --deep --strict "$CANDIDATE_APP"
 
 /usr/bin/env \
@@ -59,6 +63,7 @@ codesign --verify --deep --strict "$CANDIDATE_APP"
   "ULTRA_ICED_WINDOW_WIDTH=1440" \
   "ULTRA_ICED_WINDOW_HEIGHT=900" \
   "$CANDIDATE_APP/Contents/MacOS/$APP_NAME" \
+  -SUEnableAutomaticChecks NO -SUHasLaunchedBefore NO \
   --ui-test-fixture "$FIXTURE_ROOT" \
   --ui-workbench-scenario stable-release-productization \
   --theme "Catppuccin Frappe" \

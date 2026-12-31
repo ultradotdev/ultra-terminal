@@ -17,6 +17,7 @@ DEVELOPER_ID="Developer ID Application: Zorz LLC ($TEAM_ID)"
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-$DEVELOPER_ID}"
 CLEAN_BUILD=0
 BUILD_DMG=1
+REVIEW=0
 OFFICIAL=0
 
 if [ "${NOTARIZE:-0}" = "1" ]; then
@@ -29,7 +30,7 @@ for argument in "$@"; do
     --official) OFFICIAL=1 ;;
     --clean|-c) CLEAN_BUILD=1 ;;
     --app-only) BUILD_DMG=0 ;;
-    --review) BUILD_DMG=0; OUTPUT_DIR="$ROOT/dist/review" ;;
+    --review) REVIEW=1; BUILD_DMG=0; OUTPUT_DIR="${ULTRA_REVIEW_DIR:-$ROOT/dist/review}" ;;
     *) echo "Unknown argument: $argument"; exit 1 ;;
   esac
 done
@@ -54,6 +55,13 @@ if [ "$TARGET" != "aarch64-apple-darwin" ] || [ "$ARCHITECTURE" != "arm64" ]; th
 fi
 
 cd "$ROOT"
+unset ULTRA_SPARKLE_SDK
+if [[ "$OFFICIAL" = 1 && ( -n "${UPDATE_FEED_URL:-}" || -n "${UPDATE_PUBLIC_KEY:-}" ) ]]; then
+  : "${UPDATE_FEED_URL:?Set the HTTPS appcast URL}"
+  : "${UPDATE_PUBLIC_KEY:?Set the Sparkle public key}"
+  ULTRA_SPARKLE_SDK="$(scripts/sparkle/sdk.sh)"
+  export ULTRA_SPARKLE_SDK
+fi
 if [ "$CLEAN_BUILD" = "1" ]; then
   cargo clean -p ultra-terminal-iced --release --target "$TARGET"
 fi
@@ -132,6 +140,9 @@ case "$CODESIGN_IDENTITY" in
   "Developer ID Application:"*) SIGN_ARGS+=(--timestamp); SIGNING_TYPE="developer-id" ;;
   -) SIGNING_TYPE="ad-hoc" ;;
 esac
+if [[ -n "${ULTRA_SPARKLE_SDK:-}" ]]; then
+  source scripts/sparkle/embed.sh
+fi
 echo "Signing $APP_NAME with $CODESIGN_IDENTITY"
 codesign "${SIGN_ARGS[@]}" "$APP_DIR"
 codesign --verify --deep --strict --verbose=2 "$APP_DIR"

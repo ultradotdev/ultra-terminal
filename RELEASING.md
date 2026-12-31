@@ -17,12 +17,12 @@ out of pull request jobs. Record the commit, submodule pin, test results
 and final DMG checksum together. Repeat validation after dependency changes.
 
 Only a repository administrator may create version tags. Verify the exact
-merged commit and version before creating a tag such as `v0.5.1`. Version
+merged commit and version before creating a tag such as `v0.5.2`. Version
 tags are protected against edits and deletion. Prepare the GitHub release as
 a draft and check all signed, notarized assets and checksums before publishing.
 Published releases are immutable. Ship corrections under a new version.
 
-## Local 0.5.1 review
+## Local 0.5.2 review
 
 Review builds stay local. Build prerequisites include
 
@@ -78,7 +78,7 @@ The outputs are:
 
 ```text
 dist/Ultra Terminal.app
-dist/Ultra Terminal-0.5.1-arm64.dmg
+dist/Ultra Terminal-0.5.2-arm64.dmg
 dist/release-package-report.json
 ```
 
@@ -159,7 +159,7 @@ Use a stopped, trusted Tart macOS base with Guest Agent and a logged-in
 desktop. Run the following against the final notarized image.
 
 ```sh
-scripts/smoke_tart_macos.sh tahoe-base "dist/Ultra Terminal-0.5.1-arm64.dmg"
+scripts/smoke_tart_macos.sh tahoe-base "dist/Ultra Terminal-0.5.2-arm64.dmg"
 ```
 
 The test clones the base, uses Tart's default NAT, disables clipboard and
@@ -182,11 +182,11 @@ validating the final DMG. To regenerate it from an archived release, keep the
 DMG beside its release-package-report.json and run
 
 ```sh
-python3 scripts/homebrew_cask.py "dist/Ultra Terminal-0.5.1-arm64.dmg"
+python3 scripts/homebrew_cask.py "dist/Ultra Terminal-0.5.2-arm64.dmg"
 ```
 
 Keep the cask local until the approved release is publicly downloadable.
-Upload the unchanged DMG as `Ultra-Terminal-0.5.1-arm64.dmg` under `v0.5.1`,
+Upload the unchanged DMG as `Ultra-Terminal-0.5.2-arm64.dmg` under `v0.5.2`,
 substituting the actual version in both names. The cask expects
 `ultradotdev/ultra-terminal`. If the public repository changes, update the generator
 and the tap's trusted URL together. Verify the public asset without credentials
@@ -223,3 +223,24 @@ Use this checklist before distributing binaries. The release operator
 
 The release process must never infer credentials or choose the first certificate in a
 keychain. Signing identity, team, and notarization profile are explicit inputs.
+
+## Sparkle updates
+
+Only the official release pipeline enables Sparkle by default. Install 0.5.2 manually once. Preserve the bundle identifier, Developer ID team, and Sparkle signing key across releases. Keep the feed URL stable. Each update needs a strictly increasing numeric CFBundleVersion. Never rebuild or re-sign an installer after generating its feed.
+
+### Private rehearsal
+
+On the signing Mac, run `scripts/smoke_sparkle_tart.sh tahoe-base`. The script compiles an official review app, creates a disposable key and launches a temporary clone of the logged-in macOS base VM. The guest needs Ruby with WEBrick and the Tart guest agent. No host Accessibility permission or public endpoint is needed. The guest checks the menu, rejects a changed feed and a changed DMG, verifies shell continuity, quits, validates the installed build and restores the project.
+
+The default ad hoc rehearsal works on the macOS 26.5 guest. For stricter library validation, set `SPARKLE_TEST_IDENTITY="Developer ID Application: Zorz LLC (WN53UUCY94)"` for the rehearsal. All nested code must use the same team. Never distribute rehearsal builds or test keys.
+
+### Distribution
+
+The production Ed25519 signing key lives in the signing Mac's Keychain under the Sparkle account `dev.ultra.terminal`. Keep an encrypted backup outside the repository. The release script compares the public key against `scripts/sparkle/production.pub` before building. If the key is missing, restore the original. A replacement key needs a planned rotation.
+
+The official app checks [the stable GitHub Releases feed](https://github.com/ultradotdev/ultra-terminal/releases/latest/download/appcast.xml). Each signed feed points at an immutable, version-specific DMG. The release script stages `appcast.xml`, the installer and `SHA256SUMS` in `dist/github/`. It never uploads them.
+
+1. Run the private Tart update rehearsal and the notarized DMG smoke test.
+2. Attach all three files to the draft for the matching version tag. Download the draft assets and verify them against the local checksums. Never edit the XML after signing.
+3. Only after approval, publish as the latest stable release. Keep the filename `appcast.xml` on every stable release. Prereleases and drafts do not advance the latest link.
+4. Once public, follow the latest link without credentials, compare the bytes with the signed XML, and verify the versioned installer checksum. A private repository requires authentication and cannot serve anonymous Sparkle clients. Never embed credentials in the app or feed.
