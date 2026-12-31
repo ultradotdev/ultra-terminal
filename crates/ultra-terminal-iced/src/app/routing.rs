@@ -1361,8 +1361,7 @@ impl App {
                     .workbench
                     .projects
                     .iter()
-                    .find(|project| project.id == runtime.project_id)
-                    .and_then(|project| project.terminal_scope_for_runtime(runtime))
+                    .find_map(|project| project.terminal_scope_for_runtime(runtime))
                 else {
                     return Task::none();
                 };
@@ -1744,10 +1743,13 @@ impl App {
                 return self.open_project_picker();
             }
             WorkbenchMessage::ChooseProjectFolderRequested => {
-                self.close_project_picker();
+                let root = self.config.default_directory.clone();
                 return Task::perform(
-                    async {
+                    async move {
                         rfd::AsyncFileDialog::new()
+                            .set_directory(root)
+                            .set_can_create_directories(true)
+                            .set_title("Choose or Create Project Folder")
                             .pick_folder()
                             .await
                             .map(|handle| handle.path().to_path_buf())
@@ -1756,9 +1758,14 @@ impl App {
                 );
             }
             WorkbenchMessage::ProjectFolderSelected(Some(root)) => {
+                self.close_project_picker();
                 return self.open_project_and_focus(root);
             }
-            WorkbenchMessage::ProjectFolderSelected(None) => {}
+            WorkbenchMessage::ProjectFolderSelected(None) => {
+                if self.shell.state.project_picker.open {
+                    return iced::widget::operation::focus("project-picker-input");
+                }
+            }
             WorkbenchMessage::ProjectActionSave => {
                 if self.save_pending_project_files() {
                     return self.apply_pending_project_action(false);

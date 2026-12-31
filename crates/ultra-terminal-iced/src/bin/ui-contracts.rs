@@ -2340,7 +2340,8 @@ fn main() {
             terminal_subscriptions_use_stable_runtime = terminal_subscription_source
                 .contains("TerminalTabScope {")
                 && terminal_subscription_source.contains("EventSource {")
-                && terminal_subscription_source.contains("runtime: scope.into()")
+                && terminal_subscription_source
+                    .contains("runtime: project.terminal_runtime_scope(tab.id)")
                 && terminal_subscription_source.contains(".map(map_terminal_subscription_event)")
                 && source.contains("TerminalRuntimeEvent(runtime, event)")
                 && source.contains("terminal_scope_for_runtime(runtime)")
@@ -2681,7 +2682,7 @@ fn main() {
                 source_between(&source, "impl ProjectRailHeader", "pub struct ProjectRail;")
                     .unwrap_or_default();
             project_rail_uses_collapsed_composition_contract = source.contains("if !collapsed")
-                && source.contains("ProjectRailHeader::view()")
+                && source.contains("ProjectRailHeader::view(add)")
                 && !source.contains("ProjectRailHeader::view(collapsed)")
                 && !header_source.contains("Icon::Projects")
                 && source.contains("Metrics::RAIL_COLLAPSED_INSET")

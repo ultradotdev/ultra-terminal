@@ -32,8 +32,11 @@ window is narrow.
 
 The Ultra Terminal icon in the top chrome opens the Command Palette. The
 Project Picker searches immediate, non-hidden child folders of the configured
-default directory. Use `Command-P` for the Project Picker or choose
-`Choose Project Folder…` when the project is elsewhere.
+default directory. Press `Command-P` to open the picker.
+
+- Click **+** beside **Projects** to search the default project directory. Use **Choose or Create Folder…** to create a folder there or browse elsewhere.
+- To take a running terminal with you, open its pane’s **⌄** menu and choose **Move Tab to New Project**. The current folder becomes the project root. Other tabs and splits stay behind.
+- To start a separate shell in that folder and leave the original tab in place, choose **New Project from Terminal CWD** in the Command Palette.
 
 ## Commands and shortcuts
 

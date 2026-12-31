@@ -183,7 +183,7 @@ impl App {
                      "After you cd into a folder, open the … menu on that project. Retarget makes the shell’s current working directory (CWD) the new project root.".to_owned())
                 } else {
                     (target, "Keep both projects",
-                     "New project from terminal CWD opens that folder separately and keeps the original project open. From Terminal, use the same command in the Command Palette.".to_owned())
+                     "New project from terminal CWD opens that folder separately and keeps the original project open. To keep the running shell, use Move Tab to New Project in the pane menu.".to_owned())
                 }
             }
             Step::Tabs | Step::PaneMenu => {
@@ -224,7 +224,7 @@ impl App {
                     )
                 } else {
                     (cluster.navigator_slot, "Pane tabs menu",
-                        "Open the chevron to find a tab, start a web preview or split the pane. Split Right puts shells side by side. Split Down stacks them.".to_owned())
+                        "Open the chevron to find tabs, preview a site or split the pane. Move Tab to New Project keeps your shell running and uses its current folder.".to_owned())
                 };
                 let target = Rectangle {
                     x: pane.bounds.x + leading_space + slot.x,
@@ -237,7 +237,7 @@ impl App {
                 leading(2.0),
                 "Open a project",
                 format!(
-                    "Choose a folder here{}. Each project keeps its own tabs, splits and files. Switch projects in the sidebar.",
+                    "Open the project picker here{} or with + beside Projects. Search your default directory, or use Choose or Create Folder to browse elsewhere.",
                     self.tour_shortcut("project.open")
                 ),
             ),

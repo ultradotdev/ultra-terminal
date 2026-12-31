@@ -2576,18 +2576,22 @@ impl ProjectRailFooter {
 pub struct ProjectRailHeader;
 
 impl ProjectRailHeader {
-    pub fn view<'a, Message: Clone + 'a>() -> Element<'a, Message> {
+    pub fn view<'a, Message: Clone + 'a>(
+        add: Option<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
+        let mut header = row![
+            Icon::Folders.text(),
+            text("Projects").size(Typography::TITLE).width(Length::Fill)
+        ]
+        .align_y(Alignment::Center)
+        .spacing(Metrics::SPACE_2);
+        if let Some(add) = add {
+            header = header.push(add);
+        }
         primitives::project_rail_header(
-            container(
-                row![
-                    Icon::Folders.text(),
-                    text("Projects").size(Typography::TITLE)
-                ]
-                .align_y(Alignment::Center)
-                .spacing(Metrics::SPACE_2),
-            )
-            .width(Length::Fill)
-            .padding(Padding::from([0, Metrics::SPACE_3 as u16])),
+            container(header)
+                .width(Length::Fill)
+                .padding(Padding::from([0, Metrics::SPACE_3 as u16])),
         )
     }
 }
@@ -2647,11 +2651,12 @@ impl ProjectRail {
         } else {
             Metrics::PROJECT_RAIL_WIDTH_DEFAULT
         };
-        Self::view_at_width(None, body, footer, width)
+        Self::view_at_width(None, None, body, footer, width)
     }
 
     pub fn view_at_width<'a, Message: Clone + 'a>(
         terminal: Option<Element<'a, Message>>,
+        new_project: Option<Message>,
         body: impl Into<Element<'a, Message>>,
         footer: impl Into<Element<'a, Message>>,
         width: f32,
@@ -2674,8 +2679,18 @@ impl ProjectRail {
         if let Some(terminal) = terminal {
             content = content.push(terminal);
         }
+        let add = new_project.map(|message| {
+            crate::native_caret::accessible(
+                "Open Project Picker",
+                false,
+                crate::accessibility::Action::Command("project.open"),
+                icon_button(Icon::Add, "New Project — open the project picker", message),
+            )
+        });
         if !collapsed {
-            content = content.push(ProjectRailHeader::view());
+            content = content.push(ProjectRailHeader::view(add));
+        } else if let Some(add) = add {
+            content = content.push(container(add).center_x(Length::Fill));
         }
         content = content.push(body).push(container(footer).width(width));
         container(primitives::surface(

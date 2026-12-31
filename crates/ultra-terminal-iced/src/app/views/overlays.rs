@@ -1688,6 +1688,7 @@ impl App {
             .workbench
             .projects
             .iter()
+            .filter(|project| !project.terminal_workspace)
             .map(|project| project.root())
             .collect::<Vec<_>>();
         let mut results = column![].spacing(Metrics::SPACE_1);
@@ -1696,7 +1697,11 @@ impl App {
         } else if let Some(error) = state.error.as_deref() {
             results = results.push(controls::empty_state(error));
         } else if filtered.is_empty() {
-            results = results.push(controls::empty_state("No matching projects"));
+            results = results.push(controls::empty_state(if state.entries.is_empty() {
+                "No folders here yet. Choose or create a folder to get started."
+            } else {
+                "No matching folders. Try another name or browse elsewhere."
+            }));
         } else {
             for (index, entry) in filtered.iter().enumerate() {
                 let canonical = entry.path.canonicalize().ok();
@@ -1733,7 +1738,8 @@ impl App {
                 ]
                 .spacing(Metrics::SPACE_2)
                 .align_y(Alignment::Center),
-                text(format!("Projects in {}", state.root.display())).size(Typography::METADATA),
+                text(format!("Folders in {}", home_relative_path(&state.root)))
+                    .size(Typography::METADATA),
                 scrollable(results)
                     .style(palette::scrollable)
                     .id("project-picker-results")
@@ -1744,9 +1750,9 @@ impl App {
                     text("Esc Close").size(Typography::METADATA),
                     space().width(Length::Fill),
                     controls::action_button(
-                        "Choose Folder…",
+                        "Choose or Create Folder…",
                         Message::ChooseProjectFolderRequested,
-                        ActionKind::Neutral,
+                        ActionKind::Primary,
                     ),
                 ]
                 .spacing(Metrics::SPACE_3)

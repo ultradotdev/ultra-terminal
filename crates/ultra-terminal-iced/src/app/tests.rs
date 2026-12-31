@@ -1046,3 +1046,152 @@ fn rendered_document_has_a_focus_cue_without_source_keyboard_ownership() {
         assert!(focus.is_document(view));
     }
 }
+
+#[test]
+fn move_terminal_to_project_preserves_session_and_original_event_stream() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let mut startup = persistence::load_startup_from(persistence::CandidatePaths::for_config_dir(
+        root.join("state"),
+    ));
+    startup.config.default_directory = root.clone();
+    startup.config.shell = "/bin/sh".into();
+    let (mut app, _) = App::boot_from(startup.clone(), LaunchMode::Normal, true);
+    app.shell.tour = None;
+    let first = app.active_project().active_terminal_tab_scope().unwrap();
+    let runtime = first.into();
+    let engine = app.terminal_tab_mut(first).unwrap().engine.clone();
+    let nested = root.join("nested");
+    app.terminal_tab_mut(first).unwrap().working_directory = nested.clone();
+    let id = app
+        .active_project()
+        .general_at(first.workspace)
+        .unwrap()
+        .active_workspace_tab()
+        .unwrap()
+        .id;
+    let request =
+        || map_scoped_pane_tab_action(first.workspace, PaneTabStripAction::MoveToNewProject(id));
+    let _ = app.update(request());
+    assert!(
+        app.shell.state.status.contains("unavailable"),
+        "{}",
+        app.shell.state.status
+    );
+    assert_eq!(app.workbench.projects.len(), 1);
+    assert_eq!(
+        app.active_project().active_terminal_tab_scope(),
+        Some(first)
+    );
+    std::fs::create_dir(&nested).unwrap();
+    let _ = app.update(request());
+    assert_eq!(app.workbench.projects.len(), 2);
+    assert!(app.workbench.projects[0].terminal_workspace);
+    assert!(
+        app.workbench.projects[0]
+            .active_terminal_tab_scope()
+            .is_none()
+    );
+    assert_eq!(app.active_project().root(), nested);
+    let moved = app.active_project().active_terminal_tab_scope().unwrap();
+    assert_eq!(moved.tab_id, first.tab_id);
+    assert_eq!(
+        app.active_project().terminal_scope_for_runtime(runtime),
+        Some(moved)
+    );
+    let _ = app.update(Message::Workbench(WorkbenchMessage::TerminalRuntimeEvent(
+        runtime,
+        TerminalEvent::DirectoryChanged(root.clone()),
+    )));
+    assert_eq!(
+        app.active_project().active_working_directory().unwrap(),
+        root
+    );
+    assert!(std::sync::Arc::ptr_eq(
+        &engine,
+        &app.terminal_tab_mut(moved).unwrap().engine
+    ));
+    let _ = app.update(request());
+    assert_eq!(app.workbench.projects.len(), 2);
+    let state = app.workspace_state().unwrap();
+    state.validate().unwrap();
+    startup.workspace = Some(state);
+    drop(app);
+    let (restored, _) = App::boot_from(startup, LaunchMode::Normal, true);
+    assert_eq!(restored.active_project().root(), nested);
+    assert!(
+        restored.workbench.projects[0]
+            .active_terminal_tab_scope()
+            .is_none()
+    );
+}
+
+#[test]
+fn move_terminal_again_from_split_keeps_sibling_and_routes_after_source_closes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let mut startup = persistence::load_startup_from(persistence::CandidatePaths::for_config_dir(
+        root.join("state"),
+    ));
+    startup.config.default_directory = root.clone();
+    startup.config.shell = "/bin/sh".into();
+    let (mut app, _) = App::boot_from(startup, LaunchMode::Normal, true);
+    app.shell.tour = None;
+    app.config.collapse_empty_pane_after_tab_move = true;
+    let sibling = app.active_project().active_terminal_tab_scope().unwrap();
+    let _ = app.split_general_pane_from(sibling.workspace, SplitAxis::Horizontal);
+    let second = app.active_project().active_terminal_tab_scope().unwrap();
+    let runtime = second.into();
+    let _ = app.update(app.command_message("project.move-terminal"));
+    assert_eq!(app.workbench.projects.len(), 2);
+    assert!(app.terminal_tab_mut(sibling).is_some());
+    assert!(
+        app.workbench.projects[0]
+            .general_at(second.workspace)
+            .is_none()
+    );
+    let intermediate = app.active_project().id;
+    let _ = app.update(app.command_message("project.move-terminal"));
+    assert_eq!(app.workbench.projects.len(), 3);
+    let _ = app.close_project(intermediate);
+    assert_eq!(app.workbench.projects.len(), 2);
+    let moved = app.active_project().active_terminal_tab_scope().unwrap();
+    assert_eq!(moved.tab_id, second.tab_id);
+    assert_eq!(
+        app.active_project().terminal_scope_for_runtime(runtime),
+        Some(moved)
+    );
+    app.workspace_state().unwrap().validate().unwrap();
+}
+
+#[test]
+fn project_picker_keeps_search_on_cancel_and_accepts_another_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let projects = root.join("projects");
+    let other = root.join("elsewhere");
+    std::fs::create_dir(&projects).unwrap();
+    std::fs::create_dir(&other).unwrap();
+    let mut startup = persistence::load_startup_from(persistence::CandidatePaths::for_config_dir(
+        root.join("state"),
+    ));
+    startup.config.default_directory = projects.clone();
+    startup.config.shell = "/bin/sh".into();
+    let (mut app, _) = App::boot_from(startup, LaunchMode::Normal, true);
+    app.shell.tour = None;
+    let _ = app.update(app.command_message("project.open"));
+    assert!(app.shell.state.project_picker.open);
+    assert_eq!(app.shell.state.project_picker.root, projects);
+    let _ = app.update(Message::ProjectPickerChanged("sample".into()));
+    // Leave the native dialog task unpolled and supply its result directly.
+    let _ = app.update(Message::ChooseProjectFolderRequested);
+    let _ = app.update(Message::ProjectFolderSelected(None));
+    assert!(app.shell.state.project_picker.open);
+    assert_eq!(app.shell.state.project_picker.query, "sample");
+    assert!(app.active_project().terminal_workspace);
+    let _ = app.update(Message::ChooseProjectFolderRequested);
+    let _ = app.update(Message::ProjectFolderSelected(Some(other.clone())));
+    assert!(!app.shell.state.project_picker.open);
+    assert_eq!(app.active_project().root(), other);
+    assert_eq!(app.config.default_directory, projects);
+}

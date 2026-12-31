@@ -2824,6 +2824,9 @@ impl PrimaryEditorPersistenceAdapter {
 }
 
 pub struct Project {
+    // Only the founding tab can arrive from another project. Keep its original
+    // subscription so a retiring event stream cannot swallow queued output.
+    moved_terminal: Option<TerminalRuntimeScope>,
     pub terminal_workspace: bool,
     pub id: ProjectId,
     pub services: ProjectServices,
@@ -3008,11 +3011,20 @@ impl Project {
             .flatten()
     }
 
+    pub fn terminal_runtime_scope(&self, tab_id: TerminalTabId) -> TerminalRuntimeScope {
+        self.moved_terminal
+            .filter(|runtime| runtime.tab_id == tab_id)
+            .unwrap_or(TerminalRuntimeScope {
+                project_id: self.id,
+                tab_id,
+            })
+    }
+
     pub fn terminal_scope_for_runtime(
         &self,
         runtime: TerminalRuntimeScope,
     ) -> Option<TerminalTabScope> {
-        (runtime.project_id == self.id)
+        (self.terminal_runtime_scope(runtime.tab_id) == runtime)
             .then(|| {
                 self.general_workspaces().find_map(|(workspace, terminal)| {
                     terminal.tab(runtime.tab_id).map(|_| TerminalTabScope {
@@ -3836,6 +3848,27 @@ impl Project {
         ))
     }
 
+    pub fn from_terminal_tab(
+        id: ProjectId,
+        root: PathBuf,
+        entry: WorkspaceTabEntry,
+        runtime: TerminalRuntimeScope,
+    ) -> Self {
+        let mut project = Self::from_terminal(
+            id,
+            root,
+            PaneWorkspace {
+                active_tab_id: Some(entry.id),
+                tabs: vec![entry],
+                presentation: PaneWorkspacePresentation::default(),
+            },
+            InspectorScopeSource::ProjectRoot,
+            false,
+        );
+        project.moved_terminal = Some(runtime);
+        project
+    }
+
     pub fn standalone(id: ProjectId, root: PathBuf) -> Self {
         Self::from_terminal(
             id,
@@ -3858,6 +3891,7 @@ impl Project {
         terminal_workspace: bool,
     ) -> Self {
         Self {
+            moved_terminal: None,
             terminal_workspace,
             id,
             services: ProjectServices {
@@ -4011,6 +4045,7 @@ impl Project {
             PrimaryInspectorPersistenceAdapter::restore_placement(state, legacy_inspector_visible),
         )?;
         let mut project = Self {
+            moved_terminal: None,
             terminal_workspace: state.terminal_workspace,
             id: state.id,
             services: ProjectServices {
@@ -6682,6 +6717,7 @@ mod tests {
 
     fn project_at(root: &Path) -> Project {
         Project {
+            moved_terminal: None,
             terminal_workspace: false,
             id: 1,
             services: ProjectServices {

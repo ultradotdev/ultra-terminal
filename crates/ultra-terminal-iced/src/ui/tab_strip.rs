@@ -19,6 +19,7 @@ pub enum PaneTabStripAction {
     Press(WorkspaceTabId),
     PointerMoved(WorkspaceTabId, Point),
     Close(WorkspaceTabId),
+    MoveToNewProject(WorkspaceTabId),
     Add,
     NewPreview,
     NewAgent(AgentProviderId),
@@ -295,7 +296,14 @@ impl AdaptiveTabStrip {
         let navigator: Element<'_, PaneTabStripAction> = AnchoredPopover::new(
             controls::tab_icon_button(
                 Icon::ChevronDown,
-                "Pane tabs",
+                if tabs
+                    .iter()
+                    .any(|tab| tab.selected && tab.kind == PaneTabKind::Shell)
+                {
+                    "Pane tabs — split the pane or move this tab to a new project"
+                } else {
+                    "Pane tabs"
+                },
                 PaneTabStripAction::ToggleNavigator,
             ),
             Self::pane_menu(tabs.clone(), agent_providers, close_pane_enabled),
@@ -326,35 +334,50 @@ impl AdaptiveTabStrip {
         agent_providers: Vec<AgentProviderDescriptor>,
         close_pane_enabled: bool,
     ) -> Element<'static, PaneTabStripAction> {
+        let mut actions = vec![
+            TabNavigatorItem {
+                label: "New Preview".to_owned(),
+                tooltip: "Open a web Preview in this pane".to_owned(),
+                selected: false,
+                on_select: Some(PaneTabStripAction::NewPreview),
+            },
+            TabNavigatorItem {
+                label: "Split Right".to_owned(),
+                tooltip: "Create a shell pane to the right".to_owned(),
+                selected: false,
+                on_select: Some(PaneTabStripAction::SplitRight),
+            },
+            TabNavigatorItem {
+                label: "Split Down".to_owned(),
+                tooltip: "Create a shell pane below".to_owned(),
+                selected: false,
+                on_select: Some(PaneTabStripAction::SplitDown),
+            },
+            TabNavigatorItem {
+                label: "Close Pane".to_owned(),
+                tooltip: "Move or close this pane's contents".to_owned(),
+                selected: false,
+                on_select: close_pane_enabled.then_some(PaneTabStripAction::ClosePane),
+            },
+        ];
+        if let Some(tab) = tabs
+            .iter()
+            .find(|tab| tab.selected && tab.kind == PaneTabKind::Shell)
+        {
+            actions.insert(
+                0,
+                TabNavigatorItem {
+                    label: "Move Tab to New Project".to_owned(),
+                    tooltip: "Use this tab’s current folder and keep its shell running".to_owned(),
+                    selected: false,
+                    on_select: Some(PaneTabStripAction::MoveToNewProject(tab.id)),
+                },
+            );
+        }
         TabNavigator::menu(vec![
             TabNavigatorSection {
                 label: "Pane".to_owned(),
-                items: vec![
-                    TabNavigatorItem {
-                        label: "New Preview".to_owned(),
-                        tooltip: "Open a web Preview in this pane".to_owned(),
-                        selected: false,
-                        on_select: Some(PaneTabStripAction::NewPreview),
-                    },
-                    TabNavigatorItem {
-                        label: "Split Right".to_owned(),
-                        tooltip: "Create a shell pane to the right".to_owned(),
-                        selected: false,
-                        on_select: Some(PaneTabStripAction::SplitRight),
-                    },
-                    TabNavigatorItem {
-                        label: "Split Down".to_owned(),
-                        tooltip: "Create a shell pane below".to_owned(),
-                        selected: false,
-                        on_select: Some(PaneTabStripAction::SplitDown),
-                    },
-                    TabNavigatorItem {
-                        label: "Close Pane".to_owned(),
-                        tooltip: "Move or close this pane's contents".to_owned(),
-                        selected: false,
-                        on_select: close_pane_enabled.then_some(PaneTabStripAction::ClosePane),
-                    },
-                ],
+                items: actions,
                 empty_label: None,
             },
             TabNavigatorSection {
