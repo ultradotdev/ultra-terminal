@@ -458,7 +458,7 @@ impl WorkbenchController {
                     subscriptions.push(
                         Subscription::run_with(
                             EventSource {
-                                runtime: scope.into(),
+                                runtime: project.terminal_runtime_scope(tab.id),
                                 receiver: tab.events.clone(),
                             },
                             terminal_event_stream,

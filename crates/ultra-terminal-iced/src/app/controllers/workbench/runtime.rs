@@ -919,6 +919,20 @@ impl App {
             {
                 disabled("Terminal is a permanent workspace")
             }
+            CommandRoute::MoveTerminalToProject => {
+                if target
+                    .pane
+                    .and_then(|scope| self.active_project().general_at(scope))
+                    .and_then(|pane| pane.active_workspace_tab())
+                    .is_some_and(|entry| {
+                        Some(entry.id) == target.tab_id && entry.content.terminal().is_some()
+                    })
+                {
+                    CommandAvailability::Enabled
+                } else {
+                    disabled("Select a terminal tab first")
+                }
+            }
             CommandRoute::NewProjectFromTerminalCwd => {
                 let project = target.project_id.and_then(|id| {
                     self.workbench
@@ -1556,7 +1570,7 @@ impl App {
                 ));
         let needs_tab = matches!(
             descriptor.route,
-            CommandRoute::NextTab | CommandRoute::PreviousTab
+            CommandRoute::NextTab | CommandRoute::PreviousTab | CommandRoute::MoveTerminalToProject
         ) || (descriptor.route == CommandRoute::CloseActiveTab
             && !matches!(
                 request.target.focus_kind,
@@ -1982,6 +1996,10 @@ impl App {
             CommandRoute::RetargetProject => self.update(Message::ProjectMenuRetarget(
                 target.project_id.expect("validated project"),
             )),
+            CommandRoute::MoveTerminalToProject => self.move_terminal_to_project(
+                target.pane.expect("validated pane"),
+                target.tab_id.expect("validated tab"),
+            ),
             CommandRoute::NewProjectFromTerminalCwd => self.update(Message::ProjectMenuNewFromCwd(
                 target.project_id.expect("validated project"),
             )),
@@ -4314,24 +4332,77 @@ impl App {
             &self.config,
             inspector_scope_source,
         ) {
-            Ok(mut project) => {
-                if self.config.new_project_inspector_open {
-                    project.set_inspector_intent(InspectorIntent::Open);
-                }
-                self.workbench.next_project_id = id.saturating_add(1);
-                self.workbench.projects.push(project);
-                self.workbench.active_project = self.workbench.projects.len() - 1;
-                self.sync_workspace_grids();
-                self.resize_visible_general_workspaces();
-                // The project is open even if Git discovery or watcher setup stalls.
-                self.mark_persistence();
-                self.prepare_project_root(id, root)
-            }
+            Ok(project) => self.install_project(project, root),
             Err(error) => {
                 self.notify(error.to_string(), NotificationKind::Error);
                 Task::none()
             }
         }
+    }
+
+    fn move_terminal_to_project(
+        &mut self,
+        scope: PaneWorkspaceScope,
+        tab_id: workspace::WorkspaceTabId,
+    ) -> Task<Message> {
+        let Some(tab) = self
+            .active_project()
+            .general_at(scope)
+            .and_then(|pane| pane.active_workspace_tab())
+            .filter(|entry| entry.id == tab_id)
+            .and_then(|entry| entry.content.terminal())
+        else {
+            return Task::none();
+        };
+        let runtime = self.active_project().terminal_runtime_scope(tab.id);
+        let Some(root) = tab
+            .working_directory
+            .canonicalize()
+            .ok()
+            .filter(|path| path.is_dir())
+        else {
+            self.notify(
+                "The terminal’s folder is unavailable. Change directories and try again."
+                    .to_owned(),
+                NotificationKind::Error,
+            );
+            return Task::none();
+        };
+        self.cancel_terminal_pointer_captures_in_workspace(scope);
+        let pane = self
+            .active_project_mut()
+            .general_at_mut(scope)
+            .expect("validated pane");
+        pane.presentation.tab_navigator_open = false;
+        let (_, entry) = pane.remove_workspace_tab(tab_id).expect("validated tab");
+        // A failed optional collapse must never drop the running shell.
+        if let Err(error) = self.collapse_empty_source_pane(scope) {
+            self.notify(error.to_string(), NotificationKind::Error);
+        }
+        let project = Project::from_terminal_tab(
+            self.workbench.next_project_id,
+            root.clone(),
+            entry,
+            runtime,
+        );
+        let task = self.install_project(project, root);
+        self.focus_visible_general_tab();
+        task
+    }
+
+    fn install_project(&mut self, mut project: Project, root: PathBuf) -> Task<Message> {
+        let id = project.id;
+        if self.config.new_project_inspector_open {
+            project.set_inspector_intent(InspectorIntent::Open);
+        }
+        self.workbench.next_project_id = id.saturating_add(1);
+        self.workbench.projects.push(project);
+        self.workbench.active_project = self.workbench.projects.len() - 1;
+        self.sync_workspace_grids();
+        self.resize_visible_general_workspaces();
+        // The project is open even if Git discovery or watcher setup stalls.
+        self.mark_persistence();
+        self.prepare_project_root(id, root)
     }
 
     pub(in crate::app) fn close_project(&mut self, id: ProjectId) -> Task<Message> {
@@ -7642,7 +7713,6 @@ impl App {
         if self.active_project().inspector_at(inspector).is_none() {
             anyhow::bail!("Preview destination Inspector is unavailable");
         }
-        let collapse_empty_source = self.config.collapse_empty_pane_after_tab_move;
         let project = self.active_project_mut();
         let removed = project
             .general_at_mut(source)
@@ -7657,14 +7727,23 @@ impl App {
         destination.previews.insert(target_index, view_id);
         destination.mode = InspectorMode::Preview;
         project.set_inspector_intent(InspectorIntent::Open);
+        self.collapse_empty_source_pane(source)?;
+        Ok(view_id)
+    }
+
+    fn collapse_empty_source_pane(&mut self, source: PaneWorkspaceScope) -> anyhow::Result<()> {
+        if !self.config.collapse_empty_pane_after_tab_move {
+            return Ok(());
+        }
+        let project = self.active_project_mut();
         let source_is_empty = project
             .general_at(source)
             .is_some_and(|workspace| workspace.tabs.is_empty());
-        if source_is_empty && collapse_empty_source && project.general_workspaces().count() > 1 {
+        if source_is_empty && project.general_workspaces().count() > 1 {
             project.workbench.take_general_pane(source.pane_id)?;
             self.workbench.pane_tab_viewport_offsets.remove(&source);
         }
-        Ok(view_id)
+        Ok(())
     }
 
     fn reorder_inspector_preview(

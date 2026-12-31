@@ -221,9 +221,13 @@ pub(super) fn map_scoped_pane_tab_action(
                 scope, tab_id, position,
             ));
         }
-        PaneTabStripAction::Close(tab_id) => {
+        PaneTabStripAction::Close(tab_id) | PaneTabStripAction::MoveToNewProject(tab_id) => {
             return Message::CommandRequested(CommandRequest {
-                id: CommandId("pane.tab.close"),
+                id: if matches!(action, PaneTabStripAction::MoveToNewProject(_)) {
+                    CommandId("project.move-terminal")
+                } else {
+                    CommandId("pane.tab.close")
+                },
                 target: CommandTarget {
                     project_id: Some(scope.project_id),
                     pane: Some(scope),

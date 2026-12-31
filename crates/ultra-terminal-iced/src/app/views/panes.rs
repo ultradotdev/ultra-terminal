@@ -527,6 +527,7 @@ impl App {
 
         controls::ProjectRail::view_at_width(
             self.terminal_entry(false),
+            Some(self.command_message("project.open")),
             container(
                 scrollable(project_list)
                     .style(palette::scrollable)
@@ -564,6 +565,7 @@ impl App {
         }
         controls::ProjectRail::view_at_width(
             self.terminal_entry(true),
+            Some(self.command_message("project.open")),
             scrollable(projects)
                 .style(palette::scrollable)
                 .height(Length::Fill),

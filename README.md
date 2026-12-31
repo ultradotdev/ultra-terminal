@@ -27,8 +27,10 @@ Open **Terminal**, `cd` into a repo and get to work. Split the pane to run
 tests beside your editor. Drag a busy shell into another pane without
 restarting it.
 
-Want to keep working in that folder? Press **⌘⇧P** and choose **New project
-from terminal CWD**. Next time, pick the project from the sidebar.
+Decided this needs a project? Open the **⌄** menu beside your tabs and choose
+**Move Tab to New Project**. Your shell keeps running, and its current folder
+becomes the project root. Starting fresh? Click **+** beside **Projects** to
+open the project picker. Use **Choose or Create Folder…** to browse elsewhere.
 
 Even after you quit, Ultra Terminal remembers the layout, open files and
 working directories. Shells start fresh on relaunch. Use `tmux` for jobs you

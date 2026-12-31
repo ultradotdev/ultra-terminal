@@ -2,7 +2,11 @@
 
 All notable product changes are documented here.
 
-## [0.5.1] - Unreleased
+## [0.5.1] - 2026-12-31
+
+- Move a live terminal tab into a new project without restarting the shell. Its current folder becomes the project root.
+- Use **+** beside Projects to search your default directory or choose or create a folder elsewhere. Canceling the folder dialog keeps your search.
+- Save newly opened projects immediately, even when Git discovery is slow.
 
 - Build Terminal Workspace from source without private design tokens. Official releases retain Ultra branding and the three exclusive Ultra themes.
 - Generate a Homebrew cask from the verified, notarized installer.
