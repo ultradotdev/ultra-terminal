@@ -35,11 +35,11 @@ jobs:
           scripts/check_release_package.sh --source-only
       - name: Check packaging scripts
         run: |
-          for script in scripts/{build_macos_app,create_dmg,check_release_package}.sh; do
+          for script in scripts/{build_macos_app,create_dmg,check_release_package,release_macos,smoke_sparkle_tart}.sh scripts/sparkle/*.sh; do
             bash -n "$script"
           done
-          python3 -m py_compile scripts/*.py
-          shellcheck --severity=error scripts/*.sh
+          python3 -m py_compile scripts/*.py scripts/sparkle/*.py
+          shellcheck --severity=error scripts/*.sh scripts/sparkle/*.sh
 
   terminal-core:
     if: github.event_name != 'schedule'

@@ -38,6 +38,14 @@ default directory. Press `Command-P` to open the picker.
 - To take a running terminal with you, open its pane’s **⌄** menu and choose **Move Tab to New Project**. The current folder becomes the project root. Other tabs and splits stay behind.
 - To start a separate shell in that folder and leave the original tab in place, choose **New Project from Terminal CWD** in the Command Palette.
 
+## Updates
+
+Install 0.5.2 manually if you’re coming from 0.5.1. In official builds with an update feed, choose **Ultra Terminal → Check for Updates…** or search the Command Palette for **Check for Updates**.
+
+In **Preferences → General → Updates**, choose **Manual** to check only on request, **Notify** for daily checks, or **On quit** to download updates in the background and install them when you quit. Save your work before choosing to restart. A restored workspace opens new shells.
+
+Source builds have no built-in updater.
+
 ## Commands and shortcuts
 
 The Command Palette, native macOS menus, Preferences keybindings, and public UI

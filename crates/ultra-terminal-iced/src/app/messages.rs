@@ -170,6 +170,7 @@ define_controller_message! {
 define_controller_message! {
     ShellMessage => Shell {
         Tour(action: super::tour::Action),
+        UpdateModeSelected(mode: crate::updates::Mode),
         ProjectMenuToggled(arg0: ProjectId),
         OpenOverlayDismissed,
         ProjectRailToggled,

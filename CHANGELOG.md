@@ -2,6 +2,11 @@
 
 All notable product changes are documented here.
 
+## [0.5.2] - 2026-12-31
+
+- Check for signed updates from the Ultra Terminal menu, Command Palette or General preferences.
+- Choose manual checks, daily notifications or background downloads that install on quit. An automatic update leaves active terminals running until you quit.
+
 ## [0.5.1] - 2026-12-31
 
 - Move a live terminal tab into a new project without restarting the shell. Its current folder becomes the project root.

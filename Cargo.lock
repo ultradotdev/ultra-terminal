@@ -5171,7 +5171,7 @@ dependencies = [
 
 [[package]]
 name = "ultra-terminal-core"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -5184,7 +5184,7 @@ dependencies = [
 
 [[package]]
 name = "ultra-terminal-iced"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "base64",
@@ -5236,7 +5236,7 @@ dependencies = [
 
 [[package]]
 name = "ultra-terminal-theme"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "serde",
  "serde_json",

@@ -3,7 +3,7 @@
 ## Supported versions
 
 Ultra Terminal has not published its first generally available release. The
-0.5.1 candidate is supported for active review on Apple Silicon Macs running
+0.5.2 candidate is supported for active review on Apple Silicon Macs running
 macOS 13 or newer.
 
 ## Reporting a vulnerability

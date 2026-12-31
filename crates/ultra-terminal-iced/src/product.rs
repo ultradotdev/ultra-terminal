@@ -18,7 +18,7 @@ mod tests {
             assert_eq!(NAME, "Terminal Workspace");
             assert_eq!(BUNDLE_IDENTIFIER, "org.community.terminalworkspace");
         }
-        assert_eq!(VERSION, "0.5.1");
+        assert_eq!(VERSION, "0.5.2");
         assert_eq!(MINIMUM_MACOS_VERSION, "13.0");
         assert_eq!(RELEASE_TARGET, "aarch64-apple-darwin");
         assert_eq!(RELEASE_ARCHITECTURE, "arm64");

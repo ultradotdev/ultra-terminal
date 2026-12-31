@@ -240,6 +240,13 @@ extern "C" fn perform_native_menu_command(
     });
 }
 
+#[cfg(ultra_sparkle)]
+extern "C" fn updater_requested_quit() {
+    let _ = native_menu_channel()
+        .0
+        .try_send("application.quit".to_owned());
+}
+
 pub fn sync_native_menu(projection: &NativeMenuProjection) -> Result<(), String> {
     if NATIVE_MENU_STATE.with(|state| {
         state
@@ -253,6 +260,8 @@ pub fn sync_native_menu(projection: &NativeMenuProjection) -> Result<(), String>
     let marker = MainThreadMarker::new()
         .ok_or_else(|| "native menu synchronization must run on the AppKit thread".to_owned())?;
     let application = NSApplication::sharedApplication(marker);
+    #[cfg(ultra_sparkle)]
+    crate::updates::start(updater_requested_quit);
     let target_class = native_menu_target_class()?;
     let target: Retained<AnyObject> = unsafe { msg_send_id![target_class, new] };
     let main_menu = new_menu(crate::product::NAME, marker);
@@ -404,6 +413,12 @@ fn install_application_menu(
         NSEventModifierFlags::empty(),
         marker,
     );
+    if let Some(item) = items
+        .iter()
+        .find(|item| item.command_id == "application.updates.check")
+    {
+        add_projected_item(&menu, target, item, command_ids, next_tag, marker);
+    }
     menu.addItem(&NSMenuItem::separatorItem(marker));
     if let Some(item) = items
         .iter()

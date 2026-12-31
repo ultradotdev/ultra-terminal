@@ -61,3 +61,8 @@ rusqlite, syntect, font and Unicode libraries, filesystem notification crates,
 and their transitive dependencies. Before public distribution,
 generate and archive a dependency-license report from the exact locked release
 graph and confirm that the bundled notices satisfy every applicable license.
+
+
+## Sparkle
+
+Official update-enabled packages include [Sparkle 2.11.2](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.2). The framework license and bundled third-party notices are included in `Contents/Resources/Sparkle-LICENSE`.

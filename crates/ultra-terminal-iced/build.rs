@@ -17,6 +17,7 @@ fn metadata_value(manifest: &str, key: &str) -> String {
 }
 
 fn main() {
+    link_sparkle();
     let manifest_path =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("Cargo.toml");
     let manifest = fs::read_to_string(&manifest_path).expect("read Cargo.toml");
@@ -47,5 +48,51 @@ fn main() {
             "cargo:rustc-env={environment}={}",
             metadata_value(&manifest, key)
         );
+    }
+}
+
+// Only packaged official builds link Sparkle. Source builds and cargo test
+// have no dependency on a framework, network fetch, or signing credentials.
+fn link_sparkle() {
+    println!("cargo:rustc-check-cfg=cfg(ultra_sparkle)");
+    println!("cargo:rerun-if-env-changed=ULTRA_SPARKLE_SDK");
+    let Some(sdk) = std::env::var_os("ULTRA_SPARKLE_SDK") else {
+        return;
+    };
+    if std::env::var_os("CARGO_FEATURE_ULTRA_THEMES").is_none() {
+        return;
+    }
+    let sdk = PathBuf::from(sdk).canonicalize().expect("Sparkle SDK");
+    let bridge = "../../scripts/sparkle/bridge.m";
+    println!("cargo:rerun-if-changed={bridge}");
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("updates.o");
+    let framework = format!("-F{}", sdk.display());
+    assert!(
+        std::process::Command::new("clang")
+            .args([
+                "-arch",
+                "arm64",
+                "-mmacosx-version-min=13.0",
+                "-fobjc-arc",
+                "-fblocks",
+                "-c",
+                bridge,
+                "-o"
+            ])
+            .arg(&out)
+            .arg(&framework)
+            .status()
+            .expect("compile Sparkle bridge")
+            .success()
+    );
+    println!("cargo:rustc-cfg=ultra_sparkle");
+    for arg in [
+        out.to_str().unwrap(),
+        &framework,
+        "-framework",
+        "Sparkle",
+        "-Wl,-rpath,@executable_path/../Frameworks",
+    ] {
+        println!("cargo:rustc-link-arg-bin=ultra-terminal-iced={arg}");
     }
 }
