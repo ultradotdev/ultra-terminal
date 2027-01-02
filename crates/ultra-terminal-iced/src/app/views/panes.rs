@@ -137,10 +137,33 @@ impl App {
                 .wrapping(iced::widget::text::Wrapping::None)
                 .into()
         };
-        let terminal_status = row![controls::status_fill_text(cwd), status_tail,]
-            .spacing(Metrics::SPACE_2)
-            .align_y(Alignment::Center)
-            .clip(true);
+        let outcome = self
+            .active_project()
+            .general_at(scope)
+            .and_then(|w| w.active_terminal_tab())
+            .and_then(|tab| tab.activity.outcome)
+            .map(|(status, duration)| {
+                format!(
+                    "{}  {:.1}s",
+                    if status == 0 {
+                        "✓".to_string()
+                    } else {
+                        format!("Exit {status}")
+                    },
+                    duration.as_secs_f32()
+                )
+            })
+            .unwrap_or_default();
+        let terminal_status = row![
+            controls::status_fill_text(cwd),
+            text(outcome)
+                .size(Typography::METADATA)
+                .color(palette::status_text()),
+            status_tail,
+        ]
+        .spacing(Metrics::SPACE_2)
+        .align_y(Alignment::Center)
+        .clip(true);
         primitives::status_bar_cell(terminal_status, Length::Fill)
     }
 
@@ -458,6 +481,7 @@ impl App {
             selected,
             crate::accessibility::Action::Project(project.id),
             controls::ProjectRail::terminal(
+                project.attention().map(|v| v.symbol()),
                 collapsed,
                 selected,
                 Message::ProjectSelected(project.id),
@@ -507,6 +531,11 @@ impl App {
             let project_status = project
                 .root_status_message()
                 .map(controls::ProjectRowMetadata::plain)
+                .or_else(|| {
+                    project.attention().map(|v| {
+                        controls::ProjectRowMetadata::plain(format!("{} {}", v.symbol(), v.label()))
+                    })
+                })
                 .unwrap_or_else(|| project_row_summary(project));
             project_list = project_list.push(crate::native_caret::accessible(
                 format!("Project {}", project.name()),
@@ -593,12 +622,13 @@ impl App {
             workspace: scope,
             tab_id: tab.id,
         };
-        let (snapshot, interaction, performance) = {
+        let (snapshot, interaction, performance, viewport) = {
             let mut engine = tab.engine.lock().expect("terminal engine lock");
             (
                 engine.snapshot_shared(),
                 engine.interaction_snapshot(),
                 engine.performance_counters(),
+                engine.viewport(),
             )
         };
         let application_mouse_reporting = matches!(
@@ -625,7 +655,8 @@ impl App {
             focused,
             cursor_visible: self.workbench.cursor_visible,
             native_caret: focused && !interaction.text_blink && self.native_caret_allowed(),
-            selection: tab.view.selection.and_then(TerminalSelection::visible),
+            selection: tab.visible_span().and_then(|s| viewport.clip(s)),
+            matches: self.terminal_matches(PtyTabScope::Terminal(tab_scope), viewport),
             pointer_captured: tab.view.pointer_capture.is_some(),
             application_mouse_reporting,
             report_any_motion: application_mouse_reporting
@@ -643,13 +674,16 @@ impl App {
                 Box::new(PaneWorkspaceMessage::Canvas(tab_scope.tab_id, message)),
             )
         });
-        container(terminal)
-            .padding(Metrics::CONTENT_PADDING)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true)
-            .style(move |_| palette::pane_body(focused))
-            .into()
+        self.with_terminal_find(
+            PtyTabScope::Terminal(tab_scope),
+            container(terminal)
+                .padding(Metrics::CONTENT_PADDING)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .clip(true)
+                .style(move |_| palette::pane_body(focused))
+                .into(),
+        )
     }
 
     pub(in crate::app) fn agent_workspace(
@@ -714,12 +748,13 @@ impl App {
             .style(move |_| palette::pane_body(focused))
             .into();
         };
-        let (snapshot, interaction, performance) = {
+        let (snapshot, interaction, performance, viewport) = {
             let mut engine = runtime.engine.lock().expect("Agent PTY engine lock");
             (
                 engine.snapshot_shared(),
                 engine.interaction_snapshot(),
                 engine.performance_counters(),
+                engine.viewport(),
             )
         };
         let application_mouse_reporting = matches!(
@@ -744,7 +779,8 @@ impl App {
             focused,
             cursor_visible: self.workbench.cursor_visible,
             native_caret: focused && !interaction.text_blink && self.native_caret_allowed(),
-            selection: runtime.view.selection.and_then(TerminalSelection::visible),
+            selection: runtime.visible_span().and_then(|s| viewport.clip(s)),
+            matches: self.terminal_matches(PtyTabScope::Agent(tab_scope), viewport),
             pointer_captured: runtime.view.pointer_capture.is_some(),
             application_mouse_reporting,
             report_any_motion: application_mouse_reporting
@@ -765,13 +801,16 @@ impl App {
                 )),
             )
         });
-        container(terminal)
-            .padding(Metrics::CONTENT_PADDING)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true)
-            .style(move |_| palette::pane_body(focused))
-            .into()
+        self.with_terminal_find(
+            PtyTabScope::Agent(tab_scope),
+            container(terminal)
+                .padding(Metrics::CONTENT_PADDING)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .clip(true)
+                .style(move |_| palette::pane_body(focused))
+                .into(),
+        )
     }
 
     pub(in crate::app) fn pane_workspace(

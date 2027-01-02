@@ -50,6 +50,9 @@ impl NumericPreferencesPatch {
 pub(crate) enum SettingsPatch {
     Theme(String),
     ConfirmPaste(bool),
+    ActivityNotifications(bool),
+    PromptEditing(bool),
+    ZshSuggestions(bool),
     CrashRecovery(bool),
     RestoreWorkspace(bool),
     WrapLongLines(bool),
@@ -88,6 +91,7 @@ pub(crate) enum AppRoute {
     ToggleDesignLab,
     OpenPreferences,
     ClosePreferences,
+    ConnectSsh(String),
     WindowResized { id: window::Id, size: iced::Size },
     Window(WindowMessage),
     Shell(ShellMessage),

@@ -2,6 +2,26 @@
 
 All notable product changes are documented here.
 
+## [0.6.0] - Unreleased
+
+### Find and reuse terminal output
+
+- Press **⌘F** in a terminal or live agent tab to search scrollback. Match case, use regular expressions and jump between results with **⌘G** and **⇧⌘G**.
+- Select text and scroll. The selection now stays with the original lines until they leave the buffer.
+- In local Zsh, jump between command outputs, copy a command or its output, and recall a single-line command for editing before you run it.
+- See elapsed time and exit status. Remote shells that emit OSC 133 markers can report individual commands over SSH.
+
+### Follow work in the background
+
+- See running, completed and failed commands and terminal bells in tabs and projects.
+- Opt in to macOS notifications for background commands that take at least ten seconds and for terminal bells. Alerts omit command text, output and paths.
+
+### Bring your own shell
+
+- Manage aliases and SSH hosts in **Preferences → Shell & Connections**. Review changes, connect in a new tab and restore encrypted local backups of files edited through the forms.
+- Enable Mac navigation, undo, redo and multiline shortcuts in new Zsh tabs with Emacs bindings. Mouse selection stays available for copying.
+- Optionally use Homebrew’s `zsh-autosuggestions` plugin without editing your startup files.
+
 ## [0.5.2] - 2026-12-31
 
 - Check for signed updates from the Ultra Terminal menu, Command Palette or General preferences.

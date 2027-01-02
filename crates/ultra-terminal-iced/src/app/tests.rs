@@ -1195,3 +1195,200 @@ fn project_picker_keeps_search_on_cancel_and_accepts_another_folder() {
     assert_eq!(app.active_project().root(), other);
     assert_eq!(app.config.default_directory, projects);
 }
+
+#[test]
+fn terminal_find_command_and_attention_stay_with_the_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut startup = persistence::load_startup_from(persistence::CandidatePaths::for_config_dir(
+        dir.path().join("states"),
+    ));
+    startup.config.shell = "/bin/sh".into();
+    startup.config.default_directory = dir.path().to_owned();
+    assert!(!startup.config.activity_notifications);
+    let (mut app, _) = App::boot_from(startup, LaunchMode::Normal, true);
+    app.shell.tour = None;
+    let scope = app.active_project().active_terminal_tab_scope().unwrap();
+    app.transfer_terminal_focus(scope);
+    let _ = app.update(app.command_message("editor.find"));
+    assert_eq!(
+        app.workbench.terminal_find.as_ref().map(|s| s.scope),
+        Some(PtyTabScope::Terminal(scope))
+    );
+    let _ = app.update(Message::TerminalFind(terminal_tools::Action::Close));
+    assert!(app.workbench.terminal_find.is_none());
+    app.window.focused = false;
+    let _ = app.apply_scoped_terminal_event(scope, TerminalEvent::CommandStarted("false".into()));
+    assert_eq!(
+        app.active_project().attention(),
+        Some(workspace::Attention::Running)
+    );
+    let _ = app.apply_scoped_terminal_event(
+        scope,
+        TerminalEvent::CommandFinished {
+            osc: false,
+            status: Some(1),
+            elapsed: Duration::from_secs(2),
+            output: None,
+        },
+    );
+    assert_eq!(
+        app.active_project().attention(),
+        Some(workspace::Attention::Failed)
+    );
+    let _ = app.apply_scoped_terminal_event(scope, TerminalEvent::Bell);
+    assert_eq!(
+        app.active_project().attention(),
+        Some(workspace::Attention::Bell)
+    );
+    app.window.focused = true;
+    let _ = app.update(Message::TerminalFind(terminal_tools::Action::Close));
+    assert_eq!(app.active_project().attention(), None);
+}
+
+// Run the real Zsh bootstrap with an isolated HOME without mutating process-wide
+// environment variables in the parallel test runner.
+#[cfg(target_os = "macos")]
+#[test]
+fn mouse_selection_leaves_zle_cursor_and_input_alone() {
+    use keyboard::key::{Code, Named, Physical};
+    const CHILD: &str = "UT_PROMPT_DRAG_FIXTURE";
+    let dir = tempfile::tempdir().unwrap();
+    if std::env::var_os(CHILD).is_none() {
+        std::fs::write(dir.path().join(".zshrc"), "bindkey -e\nPROMPT='test> '\n").unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "app::tests::mouse_selection_leaves_zle_cursor_and_input_alone",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("HOME", dir.path())
+            .env("ZDOTDIR", dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let mut startup = persistence::load_startup_from(persistence::CandidatePaths::for_config_dir(
+        dir.path().join("state"),
+    ));
+    startup.config.shell = "/bin/zsh".into();
+    startup.config.prompt_editing = true;
+    startup.config.default_directory = dir.path().into();
+    let (mut app, _) = App::boot_from(startup, LaunchMode::Normal, true);
+    app.shell.tour = None;
+    let scope = app.active_project().active_terminal_tab_scope().unwrap();
+    app.transfer_terminal_focus(scope);
+    let engine = app.terminal_tab_mut(scope).unwrap().engine.clone();
+    let wait = |line: &str| {
+        let until = Instant::now() + Duration::from_secs(4);
+        loop {
+            let mut e = engine.lock().unwrap();
+            e.drain();
+            let screen = e.snapshot();
+            if (line == "test>" || e.editing_prompt())
+                && screen.plain_text().lines().any(|s| s.trim_end() == line)
+            {
+                break screen.cursor;
+            }
+            assert!(
+                Instant::now() < until,
+                "Expected {line:?}, got {:?}",
+                screen.plain_text()
+            );
+            drop(e);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let (row, x) = wait("test>");
+    app.send_terminal(scope, TerminalInput::Text("echo cake pie".into()));
+    wait("test> echo cake pie");
+    for (start, end, selected) in [(5, 5, None), (5, 8, Some("cake")), (8, 5, Some("cake"))] {
+        let canvas = {
+            let mut e = engine.lock().unwrap();
+            TerminalCanvas {
+                cache_identity: 1,
+                snapshot: e.snapshot_shared(),
+                interaction: e.interaction_snapshot(),
+                theme: palette::terminal_theme_with_focus(true),
+                performance: e.performance_counters(),
+                font_size: 14.,
+                cell_width: 8.,
+                row_height: 18.,
+                focused: true,
+                cursor_visible: true,
+                native_caret: false,
+                selection: None,
+                matches: vec![],
+                pointer_captured: false,
+                application_mouse_reporting: false,
+                report_any_motion: false,
+                command_modifier: false,
+                font: font::terminal_font(),
+                font_metrics: font::terminal_metrics(),
+            }
+        };
+        let mut state = crate::terminal_canvas::CanvasState::default();
+        let bounds = iced::Rectangle {
+            x: 80.,
+            y: 60.,
+            width: 960.,
+            height: 700.,
+        };
+        for (index, offset) in [start, end, end].into_iter().enumerate() {
+            let pos = iced::Point::new(
+                bounds.x + (f32::from(x + offset) + 0.5) * 8.,
+                bounds.y + (f32::from(row) + 0.5) * 18.,
+            );
+            let event = iced::Event::Mouse(match index {
+                0 => mouse::Event::ButtonPressed(mouse::Button::Left),
+                1 => mouse::Event::CursorMoved { position: pos },
+                _ => mouse::Event::ButtonReleased(mouse::Button::Left),
+            });
+            let msg = iced::widget::canvas::Program::update(
+                &canvas,
+                &mut state,
+                &event,
+                bounds,
+                mouse::Cursor::Available(pos),
+            )
+            .unwrap()
+            .into_inner()
+            .0
+            .unwrap();
+            let _ = app.update(Message::PaneWorkspaceScoped(
+                scope.workspace,
+                Box::new(PaneWorkspaceMessage::Canvas(scope.tab_id, msg)),
+            ));
+        }
+        assert_eq!(app.selected_text(scope).as_deref(), selected);
+    }
+    // The drag is for copying. All edits must still land at the shell cursor.
+    for (key, code, text, expected) in [
+        (
+            keyboard::Key::Named(Named::Backspace),
+            Code::Backspace,
+            None,
+            "test> echo cake pi",
+        ),
+        (
+            keyboard::Key::Character("e".into()),
+            Code::KeyE,
+            Some("e".into()),
+            "test> echo cake pie",
+        ),
+    ] {
+        let _ = app.update(Message::Keyboard(keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: Physical::Code(code),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::empty(),
+            text,
+            repeat: false,
+        }));
+        wait(expected);
+    }
+    let _ = app.update(Message::PasteLoaded(scope, Some(" now".into())));
+    wait("test> echo cake pie now");
+}

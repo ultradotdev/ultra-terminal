@@ -40,7 +40,7 @@ default directory. Press `Command-P` to open the picker.
 
 ## Updates
 
-Install 0.5.2 manually if you’re coming from 0.5.1. In official builds with an update feed, choose **Ultra Terminal → Check for Updates…** or search the Command Palette for **Check for Updates**.
+If you’re on 0.5.1 or earlier, install the latest DMG manually once. In official builds with an update feed, choose **Ultra Terminal → Check for Updates…** or search the Command Palette for **Check for Updates**.
 
 In **Preferences → General → Updates**, choose **Manual** to check only on request, **Notify** for daily checks, or **On quit** to download updates in the background and install them when you quit. Save your work before choosing to restart. A restored workspace opens new shells.
 
@@ -64,7 +64,7 @@ Common defaults:
 | `Command-O` | Quick Open |
 | `Command-S` | Save Active File |
 | `Command-I` | Toggle Inspector |
-| `Command-F` | Find in the focused editor |
+| `Command-F` | Find in the focused terminal, agent or editor |
 | `Option-Command-F` | Find and Replace |
 | `Command-Q` | Quit through safe confirmation |
 
@@ -87,6 +87,130 @@ drop targets and can be closed when another general pane exists.
 Close Pane can move its tabs to the nearest adjacent pane or close its contents
 through the dirty-document and active-process safety flow. Ultra Terminal does
 not close the sole general pane in a project.
+
+## Find and reuse terminal output
+
+Press **⌘F** in a shell or live agent tab to search the retained buffer.
+**Aa** matches case and `.*` uses regular expressions. Use **⌘G** or
+Return for the next result, **⇧⌘G** or Shift-Return for the previous one,
+and Escape to close. The counter shows the current result and total, with a
+plus sign at 50,000 results. Search runs on the buffer as you type.
+Selections follow their rows as you scroll. Once the shell discards those
+rows from scrollback they are no longer available to copy.
+
+In a local Zsh tab, use the **Terminal** menu or **⌘⇧P** to copy the last
+command, copy or select its output, or jump between previous and next
+outputs. **Recall Last Command** inserts a single-line command at the prompt.
+Check the line and press Return yourself. Output markers are kept in memory
+for up to 128 commands with output. The status bar shows elapsed time and
+exit status when the shell reports it.
+
+Project and tab indicators show running (▶), finished (✓), failed (×)
+and attention (!) states. The attention signal comes from a terminal bell.
+An agent waiting silently for approval won't trigger it. Enable **Preferences
+→ General → Activity notifications** for macOS alerts while the app is in
+the background. Alerts cover bells and commands taking at least ten seconds.
+They omit commands, paths and output.
+
+### Command awareness over SSH
+
+Ordinarily Ultra sees `ssh` as one long command. If the remote shell sends
+[OSC 133 markers](https://learn.microsoft.com/en-us/windows/terminal/tutorials/shell-integration),
+Ultra can track each remote command's output and status. Try `echo hello`
+and then `false`. If the status bar changes to **Exit 1**, you're set.
+
+Otherwise, paste **one** of the following blocks once at the remote prompt.
+The hooks last until you leave that shell. They don't edit startup files
+or install software. Your normal shell history settings still apply.
+
+**Zsh**
+
+```zsh
+autoload -Uz add-zsh-hook
+_ut_start() { printf '\033]133;C\007'; }
+_ut_done() { local rc=$?; printf '\033]133;D;%d\007\033]133;A\007' "$rc"; }
+add-zsh-hook preexec _ut_start
+add-zsh-hook precmd _ut_done
+PROMPT+=$'%{\e]133;B\a%}'
+```
+
+**Bash 4.4 or newer** with the default prompt expansion settings
+
+```bash
+PS1='\[\e]133;D;$?\a\e]133;A\a\]'"$PS1"'\[\e]133;B\a\]'
+PS0=$'\e]133;C\a'"${PS0-}"
+```
+
+These examples use the current prompt. Prompt themes that replace it on
+every redraw may need their own shell integration. A multiplexer can also
+filter the markers. Try a direct SSH session first.
+
+Ultra uses the visible text between the end of the prompt and the start
+of output for **Copy Last Command** when it can identify a single line.
+**Recall Last Command** stays disabled for text inferred from terminal
+output. The SSH connection still counts as active for close confirmation.
+
+### Enhanced prompt editing
+
+Enable **Preferences → Terminal → Enhanced prompt editing** and open a
+new local Zsh tab. The setting defaults to off. Ultra adds temporary
+widgets to Zsh’s Emacs keymap. ZLE still handles history, completion,
+undo and command execution. Your dotfiles remain unchanged.
+
+| Gesture | Action |
+| --- | --- |
+| ⌘← / ⌘→ | Beginning or end of the line |
+| ⌥← / ⌥→ | Backward or forward by a Zsh word |
+| ⌘Z / ⇧⌘Z | Undo or redo |
+| ⇧Return | Insert a newline without running the command |
+
+Dragging selects terminal text for copying. It leaves the shell cursor in
+place. Typing, deleting and pasting still edit at that cursor.
+Keyboard shortcuts apply at the local prompt. SSH, running applications
+and vi keymaps keep their own input handling.
+
+### Optional inline suggestions
+
+If your Zsh setup already provides suggestions, keep using it. Otherwise run
+`brew install zsh-autosuggestions`, enable **Preferences → Terminal → Zsh
+suggestions** and open a new Zsh tab. Start typing a previous command and
+press Right Arrow to accept the suggestion with the plugin's default bindings.
+Ultra Terminal leaves your shell startup files and Tab completion alone.
+
+## Shell & Connections
+
+Open **Preferences → Shell & Connections** and choose a startup file
+or **SSH**. The utility reads the current user's `.zshrc`, `.zprofile`,
+`.bashrc`, `.bash_profile` and `.ssh/config`. Zsh files respect an absolute
+`ZDOTDIR` inherited by the app. No scripts are sourced during discovery.
+
+- **Add alias** writes a single literal shell alias. Command values stay
+  hidden in the list. Functions, exports and definitions in complex shell
+  contexts are listed by name where recognized. Use **Open source** for
+  definitions without an Edit button.
+- **Add host** writes a standard OpenSSH block. **Connect** launches
+  `/usr/bin/ssh` in a new tab. It uses your regular SSH settings, including
+  any configured proxy or local commands. No remote hooks are installed.
+  Only the main user config is listed. Use the source editor for includes,
+  patterns, Match rules, repeated directives and advanced options.
+- **Review changes** shows what the form will change. Save applies the
+  edit without reloading a live shell. If the file changed externally,
+  reload it and review your edits again.
+
+### Backups and recovery
+
+Each form save or restore first encrypts and verifies the previous state.
+For direct edits in the regular editor, choose **Backups → Back up now**
+before opening the source. Select a version under **Backups**, review the
+summary and choose **Restore** to replace the entire file. Restoring a
+version from before file creation removes the file after backing it up.
+
+Ultra keeps up to ten snapshots per file under `shell-backups` in the
+app configuration directory. The encryption key lives in the macOS login
+Keychain. Losing the key makes the snapshots unreadable. A failed backup
+blocks the replacement. The utility only manages regular UTF-8 files up
+to 1 MiB with supported ownership and permissions. Symlinks and hard links
+are left alone.
 
 ## Terminal and Zsh history
 

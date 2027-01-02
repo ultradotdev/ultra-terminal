@@ -45,7 +45,7 @@ assert product["source-identifier"] == "org.community.terminalworkspace"
 assert os.environ["APP_NAME"] == "Ultra Terminal"
 assert os.environ["APP_ID"] == "dev.ultra.terminal"
 version = os.environ["VERSION"]
-assert version == "0.5.2"
+assert re.fullmatch(r"\d+\.\d+\.\d+", version)
 assert f"## [{version}]" in (root / "CHANGELOG.md").read_text()
 assert version in (root / "README.md").read_text()
 if os.environ.get("GITHUB_REF_TYPE") == "tag":
@@ -139,7 +139,7 @@ check_notices() {
 check_notices "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
-/usr/bin/python3 - "$REPORT" "$APP" "$DMG" "$PRODUCTION" <<'PY'
+/usr/bin/python3 - "$REPORT" "$APP" "$DMG" "$PRODUCTION" "$VERSION" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -150,7 +150,7 @@ import sys
 report = json.loads(pathlib.Path(sys.argv[1]).read_text())
 assert report["product"] == "Ultra Terminal"
 assert report["bundle_identifier"] == "dev.ultra.terminal"
-assert report["version"] == "0.5.2"
+assert report["version"] == sys.argv[5]
 assert report["minimum_macos"] == "13.0"
 assert report["target"] == "aarch64-apple-darwin"
 assert report["architectures"] == ["arm64"]

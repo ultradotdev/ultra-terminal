@@ -18,6 +18,9 @@ fn metadata_value(manifest: &str, key: &str) -> String {
 
 fn main() {
     link_sparkle();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        link_notifications();
+    }
     let manifest_path =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("Cargo.toml");
     let manifest = fs::read_to_string(&manifest_path).expect("read Cargo.toml");
@@ -95,4 +98,29 @@ fn link_sparkle() {
     ] {
         println!("cargo:rustc-link-arg-bin=ultra-terminal-iced={arg}");
     }
+}
+
+fn link_notifications() {
+    println!("cargo:rerun-if-changed=src/notifications.m");
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("notifications.o");
+    assert!(
+        std::process::Command::new("clang")
+            .args([
+                "-mmacosx-version-min=13.0",
+                "-fobjc-arc",
+                "-fblocks",
+                "-c",
+                "src/notifications.m",
+                "-o"
+            ])
+            .arg(&out)
+            .status()
+            .expect("compile notification bridge")
+            .success()
+    );
+    println!(
+        "cargo:rustc-link-arg-bin=ultra-terminal-iced={}",
+        out.display()
+    );
+    println!("cargo:rustc-link-lib=framework=UserNotifications");
 }

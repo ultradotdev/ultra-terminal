@@ -119,7 +119,8 @@ impl App {
     /// `native_caret::occlude`. Fixture and capture modes keep the Metal
     /// caret so screenshots include it.
     pub(in crate::app) fn native_caret_allowed(&self) -> bool {
-        if !crate::native_caret::available()
+        if self.workbench.terminal_find.is_some()
+            || !crate::native_caret::available()
             || !self.window.focused
             || self.launch_mode.is_fixture()
             || self.shell.active_foreground().is_some()
@@ -219,6 +220,26 @@ impl App {
                 self.advance_tour(action);
             }
             return Task::none();
+        }
+        if self.workbench.terminal_find.is_some() {
+            use terminal_tools::Action;
+            let action = match key.as_ref() {
+                keyboard::Key::Named(keyboard::key::Named::Escape) => Action::Close,
+                keyboard::Key::Named(keyboard::key::Named::Enter) => {
+                    Action::Step(modifiers.shift())
+                }
+                keyboard::Key::Character("g") if modifiers.command() => {
+                    Action::Step(modifiers.shift())
+                }
+                keyboard::Key::Character("f") if modifiers.command() => {
+                    return self.open_terminal_find();
+                }
+                keyboard::Key::Character("q") if modifiers.command() => {
+                    return self.update(self.command_message("application.quit"));
+                }
+                _ => return Task::none(),
+            };
+            return self.update_terminal_find(action);
         }
         if let Some(command) = self.preferences.recording_command {
             if matches!(
@@ -453,6 +474,7 @@ impl App {
                 return Task::none();
             }
             if self.shell.state.foreground_view == Some(ForegroundView::Preferences) {
+                self.preferences.shell_config.close();
                 self.shell.state.foreground_view = None;
                 self.dismiss_focus_target(FocusTarget::Preferences);
                 return Task::none();
@@ -467,6 +489,42 @@ impl App {
         }
         if self.confirmation_surface().is_some() {
             return Task::none();
+        }
+        if self.shell.state.foreground_view.is_none()
+            && self.shell.state.open_overlay.is_none()
+            && !self.shell.state.command_palette_open
+            && !self.shell.state.project_picker.open
+            && !self.routed_inspector().files.quick_open_visible
+            && let Some(scope) = self.focused_terminal_tab_scope()
+            && let Some(tab) = self.terminal_tab_mut(scope)
+            && (modifiers.command() || modifiers.alt() || modifiers.shift())
+            && tab
+                .engine
+                .lock()
+                .is_ok_and(|engine| engine.editing_prompt())
+        {
+            use keyboard::{Key, key::Named};
+            let cmd = modifiers.command() && !modifiers.alt() && !modifiers.control();
+            let option = modifiers.alt() && !modifiers.command() && !modifiers.control();
+            let shift = modifiers.shift();
+            let widget = match key.as_ref() {
+                Key::Character("z") if cmd => Some(if shift { 5 } else { 4 }),
+                Key::Named(Named::Enter) if shift && modifiers == keyboard::Modifiers::SHIFT => {
+                    Some(3)
+                }
+                Key::Named(Named::ArrowLeft) if cmd && !shift => Some(6),
+                Key::Named(Named::ArrowRight) if cmd && !shift => Some(7),
+                Key::Named(Named::ArrowLeft) if option && !shift => Some(8),
+                Key::Named(Named::ArrowRight) if option && !shift => Some(9),
+                _ => None,
+            };
+            if let Some(code) = widget {
+                self.send_terminal(scope, TerminalInput::Text(format!("\x1b[911{code}~")));
+                self.workbench
+                    .host_owned_key_presses
+                    .insert(terminal_key_identity(physical_key));
+                return Task::none();
+            }
         }
         let conflicts = self
             .workbench

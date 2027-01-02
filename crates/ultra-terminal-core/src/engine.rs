@@ -34,7 +34,14 @@ pub enum TerminalEvent {
     TitleChanged(String),
     DirectoryChanged(PathBuf),
     CommandStarted(String),
-    CommandFinished,
+    OscCommandStarted(Option<String>),
+    CommandFinished {
+        osc: bool,
+        status: Option<i32>,
+        elapsed: std::time::Duration,
+        output: Option<crate::buffer::Span>,
+    },
+    Bell,
     Exited(String),
     Error(String),
 }
@@ -49,6 +56,11 @@ pub struct TerminalSpawnOptions {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalSpawnCommand {
     Shell(PathBuf),
+    ShellWithOptions {
+        shell: PathBuf,
+        suggestions: bool,
+        prompt_editing: bool,
+    },
     Program {
         executable: PathBuf,
         args: Vec<OsString>,
@@ -173,8 +185,129 @@ impl TerminalSnapshot {
     }
 }
 
+fn output_cursor(screen: &vt100::Screen) -> crate::buffer::Position {
+    let (row, col) = screen.cursor_position();
+    (screen.history_bounds().1 + u64::from(row), col)
+}
+
+fn span_until_cursor(
+    screen: &vt100::Screen,
+    start: crate::buffer::Position,
+) -> Option<crate::buffer::Span> {
+    let (row, col) = output_cursor(screen);
+    if screen.alternate_screen() || (row, col) <= start {
+        return None;
+    }
+    let end = if col > 0 {
+        (row, col - 1)
+    } else {
+        (row - 1, screen.size().1 - 1)
+    };
+    Some(crate::buffer::Span {
+        start,
+        end,
+        alternate: false,
+    })
+}
+
+#[derive(Default)]
+struct OscCommand {
+    input: Option<crate::buffer::Position>,
+    running: Option<(std::time::Instant, crate::buffer::Position)>,
+    await_prompt: bool,
+}
+
+pub(crate) struct ShellCallbacks {
+    bell: bool,
+    events: Sender<TerminalEvent>,
+    osc: OscCommand,
+}
+
+impl ShellCallbacks {
+    fn new(events: Sender<TerminalEvent>) -> Self {
+        Self {
+            events,
+            bell: false,
+            osc: OscCommand::default(),
+        }
+    }
+
+    fn finish(&mut self, screen: &vt100::Screen, status: Option<i32>) {
+        if let Some((started, start)) = self.osc.running.take() {
+            let _ = self.events.send(TerminalEvent::CommandFinished {
+                osc: true,
+                status,
+                elapsed: started.elapsed(),
+                output: span_until_cursor(screen, start),
+            });
+        }
+    }
+}
+
+impl vt100::Callbacks for ShellCallbacks {
+    fn audible_bell(&mut self, _: &mut vt100::Screen) {
+        self.bell = true
+    }
+    fn visual_bell(&mut self, _: &mut vt100::Screen) {
+        self.bell = true
+    }
+
+    // The parser calls us at the marker's exact cursor position, even when a
+    // single PTY read contains several complete commands.
+    fn unhandled_osc(&mut self, screen: &mut vt100::Screen, params: &[&[u8]]) {
+        let [b"133", kind, args @ ..] = params else {
+            return;
+        };
+        if screen.alternate_screen() {
+            return;
+        }
+        match *kind {
+            b"A" => {
+                self.finish(screen, None);
+                self.osc = OscCommand::default();
+            }
+            b"B" if self.osc.running.is_none() => {
+                self.osc.await_prompt = false;
+                self.osc.input = Some(output_cursor(screen));
+            }
+            b"C" if !self.osc.await_prompt && self.osc.running.is_none() => {
+                // Only use visible input. Never interpret OSC options as command text.
+                let label = self
+                    .osc
+                    .input
+                    .take()
+                    .and_then(|start| span_until_cursor(screen, start))
+                    .filter(|span| {
+                        (span.end.0 - span.start.0 + 1) * u64::from(screen.size().1) <= 16384
+                    })
+                    .and_then(|span| crate::buffer::text(screen, span))
+                    .map(|text| text.trim_end().to_owned())
+                    .filter(|text| {
+                        !text.is_empty()
+                            && text.len() <= 4096
+                            && !text.chars().any(char::is_control)
+                    });
+                self.osc.running = Some((std::time::Instant::now(), output_cursor(screen)));
+                let _ = self.events.send(TerminalEvent::OscCommandStarted(label));
+            }
+            b"D" => {
+                self.osc.input = None;
+                let status = args
+                    .first()
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                    .and_then(|value| value.parse::<u8>().ok())
+                    .map(i32::from);
+                self.finish(screen, status);
+            }
+            _ => {}
+        }
+    }
+}
+
 pub struct TerminalEngine {
-    parser: vt100::Parser,
+    prompt_active: bool,
+    command_start: Option<(std::time::Instant, crate::buffer::Position)>,
+    pub(crate) parser: vt100::Parser<ShellCallbacks>,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
@@ -188,7 +321,7 @@ pub struct TerminalEngine {
     cursor_shape: CursorShape,
     cursor_blink: bool,
     text_blink: bool,
-    generation: u64,
+    pub(crate) generation: u64,
     snapshot_cache: Option<Arc<TerminalSnapshot>>,
     performance: Arc<TerminalPerformanceCounters>,
     exited: bool,
@@ -301,7 +434,13 @@ impl TerminalEngine {
         });
 
         Ok(Self {
-            parser: vt100::Parser::new(rows, cols, options.scrollback),
+            command_start: None,
+            parser: vt100::Parser::new_with_callbacks(
+                rows,
+                cols,
+                options.scrollback,
+                ShellCallbacks::new(event_tx.clone()),
+            ),
             master: pair.master,
             writer,
             child,
@@ -326,6 +465,7 @@ impl TerminalEngine {
             osc8_scanner: Osc8Scanner::default(),
             synchronized_dirty: false,
             _shell_bootstrap: shell_bootstrap,
+            prompt_active: false,
         })
     }
 
@@ -341,60 +481,47 @@ impl TerminalEngine {
         loop {
             while let Ok(chunk) = self.output_rx.try_recv() {
                 let (passthrough, markers) = extract_markers(&mut self.marker_buffer, &chunk);
-                for marker in markers {
+                // A single PTY read can contain the prompt, multiple commands and their output.
+                let mut offset = 0;
+                for (at, marker) in markers {
+                    self.process_output(&passthrough[offset..at]);
+                    offset = at;
                     match marker {
-                        ShellMarker::Cwd { cwd } => {
-                            self.update_directory(PathBuf::from(cwd));
-                            changed = true;
+                        ShellMarker::Cwd { cwd } => self.update_directory(PathBuf::from(cwd)),
+                        ShellMarker::Prompt { id, cursor } => {
+                            if self._shell_bootstrap.as_ref().is_some_and(|b| b.id == id) {
+                                self.prompt_active = cursor >= 0;
+                            }
                         }
                         ShellMarker::CommandStart { command } => {
+                            self.prompt_active = false;
+                            // Prefer native Zsh hooks until a nested shell emits a prompt.
+                            self.parser.callbacks_mut().osc = OscCommand {
+                                await_prompt: true,
+                                ..Default::default()
+                            };
+                            self.command_start = Some((
+                                std::time::Instant::now(),
+                                output_cursor(self.parser.screen()),
+                            ));
                             let _ = self.event_tx.send(TerminalEvent::CommandStarted(command));
                         }
-                        ShellMarker::CommandFinish => {
-                            let _ = self.event_tx.send(TerminalEvent::CommandFinished);
-                        }
-                    }
-                }
-                for metadata in scan_osc(&mut self.osc_buffer, &passthrough) {
-                    match metadata {
-                        OscMetadata::Directory(cwd) => {
-                            self.update_directory(cwd);
-                            changed = true;
-                        }
-                        OscMetadata::Title(title) => {
-                            let _ = self.event_tx.send(TerminalEvent::TitleChanged(title));
-                        }
-                    }
-                }
-                if !passthrough.is_empty() {
-                    apply_decscusr(&passthrough, &mut self.cursor_shape, &mut self.cursor_blink);
-                    for segment in self.osc8_scanner.process(&passthrough) {
-                        match segment {
-                            TerminalOutputSegment::Data(data) => {
-                                let cursor = self.parser.screen().reported_cursor_position();
-                                let protocol_update = self.protocol.process(&data, cursor);
-                                for response in protocol_update.responses {
-                                    if let Err(error) = self.write(&response) {
-                                        let _ = self
-                                            .event_tx
-                                            .send(TerminalEvent::Error(error.to_string()));
-                                    }
-                                }
-                                self.parser.process(&data);
-                                self.protocol
-                                    .set_alternate_screen(self.parser.screen().alternate_screen());
-                                self.parser.screen_mut().set_hyperlink_id(
-                                    self.protocol.active_hyperlink().map(|id| id.0),
-                                );
-                            }
-                            TerminalOutputSegment::Hyperlink(uri) => {
-                                let id = self.protocol.set_hyperlink(uri.as_deref());
-                                self.parser.screen_mut().set_hyperlink_id(id.map(|id| id.0));
+                        ShellMarker::CommandFinish { status } => {
+                            if let Some((started, start)) = self.command_start.take() {
+                                self.parser.callbacks_mut().osc = OscCommand::default();
+                                let output = span_until_cursor(self.parser.screen(), start);
+                                let _ = self.event_tx.send(TerminalEvent::CommandFinished {
+                                    osc: false,
+                                    status: Some(status),
+                                    elapsed: started.elapsed(),
+                                    output,
+                                });
                             }
                         }
                     }
-                    changed = true;
                 }
+                self.process_output(&passthrough[offset..]);
+                changed = true;
             }
 
             // Re-arm after draining. If bytes raced with the re-arm, either
@@ -413,6 +540,9 @@ impl TerminalEngine {
             }
         }
 
+        if std::mem::take(&mut self.parser.callbacks_mut().bell) {
+            let _ = self.event_tx.send(TerminalEvent::Bell);
+        }
         if !self.exited
             && let Ok(Some(status)) = self.child.try_wait()
         {
@@ -434,6 +564,51 @@ impl TerminalEngine {
             self.synchronized_dirty = false;
         }
         changed
+    }
+
+    fn process_output(&mut self, passthrough: &[u8]) {
+        if passthrough.is_empty() {
+            return;
+        }
+        for metadata in scan_osc(&mut self.osc_buffer, passthrough) {
+            match metadata {
+                OscMetadata::Directory(cwd) => {
+                    self.update_directory(cwd);
+                }
+                OscMetadata::Title(title) => {
+                    let _ = self.event_tx.send(TerminalEvent::TitleChanged(title));
+                }
+            }
+        }
+        apply_decscusr(passthrough, &mut self.cursor_shape, &mut self.cursor_blink);
+        for segment in self.osc8_scanner.process(passthrough) {
+            match segment {
+                TerminalOutputSegment::Data(data) => {
+                    let cursor = self.parser.screen().reported_cursor_position();
+                    let protocol_update = self.protocol.process(&data, cursor);
+                    for response in protocol_update.responses {
+                        if let Err(error) = self.write(&response) {
+                            let _ = self.event_tx.send(TerminalEvent::Error(error.to_string()));
+                        }
+                    }
+                    self.parser.process(&data);
+                    self.protocol
+                        .set_alternate_screen(self.parser.screen().alternate_screen());
+                    self.parser
+                        .screen_mut()
+                        .set_hyperlink_id(self.protocol.active_hyperlink().map(|id| id.0));
+                }
+                TerminalOutputSegment::Hyperlink(uri) => {
+                    let id = self.protocol.set_hyperlink(uri.as_deref());
+                    self.parser.screen_mut().set_hyperlink_id(id.map(|id| id.0));
+                }
+            }
+        }
+    }
+    pub fn editing_prompt(&self) -> bool {
+        self.prompt_active
+            && !self.parser.screen().alternate_screen()
+            && self.parser.screen().scrollback() == 0
     }
 
     pub fn send(&mut self, input: TerminalInput) -> Result<()> {
@@ -702,12 +877,23 @@ impl Drop for TerminalEngine {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 enum ShellMarker {
-    Cwd { cwd: String },
-    CommandStart { command: String },
-    CommandFinish,
+    Prompt {
+        id: String,
+        cursor: i32,
+    },
+    Cwd {
+        cwd: String,
+    },
+    CommandStart {
+        command: String,
+    },
+    CommandFinish {
+        #[serde(default)]
+        status: i32,
+    },
 }
 
-fn extract_markers(buffer: &mut Vec<u8>, bytes: &[u8]) -> (Vec<u8>, Vec<ShellMarker>) {
+fn extract_markers(buffer: &mut Vec<u8>, bytes: &[u8]) -> (Vec<u8>, Vec<(usize, ShellMarker)>) {
     buffer.extend_from_slice(bytes);
     let mut passthrough = Vec::new();
     let mut markers = Vec::new();
@@ -726,7 +912,7 @@ fn extract_markers(buffer: &mut Vec<u8>, bytes: &[u8]) -> (Vec<u8>, Vec<ShellMar
         let payload = buffer[start + 1..end].to_vec();
         buffer.drain(..=end);
         if let Ok(marker) = serde_json::from_slice::<ShellMarker>(&payload) {
-            markers.push(marker);
+            markers.push((passthrough.len(), marker));
         }
     }
 
@@ -842,10 +1028,24 @@ fn build_spawn_command(
     scrollback: usize,
 ) -> Result<(CommandBuilder, Option<ShellBootstrap>)> {
     match command {
-        TerminalSpawnCommand::Shell(shell) => {
+        TerminalSpawnCommand::Shell(shell)
+        | TerminalSpawnCommand::ShellWithOptions { shell, .. } => {
             let shell = shell.to_string_lossy();
             if shell_name(&shell).contains("zsh") {
                 let bootstrap = ShellBootstrap::create(scrollback)?;
+                if let TerminalSpawnCommand::ShellWithOptions {
+                    suggestions,
+                    prompt_editing,
+                    ..
+                } = command
+                {
+                    if *suggestions {
+                        bootstrap.enable_suggestions()?;
+                    }
+                    if *prompt_editing {
+                        bootstrap.enable_prompt()?;
+                    }
+                }
                 let command = build_zsh_command(&shell, cwd, &bootstrap);
                 Ok((command, Some(bootstrap)))
             } else {
@@ -901,6 +1101,7 @@ fn shell_name(shell: &str) -> String {
 }
 
 struct ShellBootstrap {
+    id: String,
     zdotdir: PathBuf,
 }
 
@@ -913,6 +1114,30 @@ impl ShellBootstrap {
         Self::create_for_environment(&home, original_zdotdir.as_deref(), scrollback)
     }
 
+    fn enable_prompt(&self) -> Result<()> {
+        fs::OpenOptions::new()
+            .append(true)
+            .open(self.zdotdir.join(".zshrc"))?
+            .write_all(
+                include_str!("prompt.zsh")
+                    .replace("__ID__", &self.id)
+                    .as_bytes(),
+            )?;
+        Ok(())
+    }
+    fn enable_suggestions(&self) -> Result<()> {
+        // Load only the explicitly opted-in Homebrew plugin after user startup.
+        // Don't alter dotfiles, look in the current project or load the plugin twice.
+        let mut file = fs::OpenOptions::new()
+            .append(true)
+            .open(self.zdotdir.join(".zshrc"))?;
+        file.write_all(br#"
+if (( ! $+functions[_zsh_autosuggest_start] )) && [[ -r /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+  source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+fi
+"#)?;
+        Ok(())
+    }
     fn create_for_environment(
         home: &Path,
         original_zdotdir: Option<&OsStr>,
@@ -945,7 +1170,10 @@ impl ShellBootstrap {
                 restore_zdotdir_script(&root, original_zdotdir),
             ),
         )?;
-        Ok(Self { zdotdir: root })
+        Ok(Self {
+            zdotdir: root,
+            id: uuid::Uuid::new_v4().simple().to_string(),
+        })
     }
 }
 
@@ -1023,7 +1251,7 @@ ut_iced_emit_command_start() {
   print -rn -- $'\x1f'"{\"event\":\"command_start\",\"command\":\"${command}\"}"$'\x1f'
 }
 ut_iced_emit_command_finish() {
-  print -rn -- $'\x1f''{"event":"command_finish"}'$'\x1f'
+  print -rn -- $'\x1f''{"event":"command_finish","status":'"$?"'}'$'\x1f'
 }
 ut_iced_emit_cwd
 add-zsh-hook chpwd ut_iced_emit_cwd
@@ -1148,6 +1376,9 @@ mod tests {
                 scrollback,
             )
             .unwrap();
+            if home.join("enable-prompt").exists() {
+                bootstrap.enable_prompt().unwrap();
+            }
             let mut command = build_zsh_command("/bin/zsh", home, &bootstrap);
             command.env("HOME", home);
             configure_terminal_environment(&mut command);
@@ -1489,6 +1720,27 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn prompt_widgets_move_undo_and_insert_newlines_without_executing() {
+        let home = ZshTestHome::new("bindkey -e");
+        fs::write(home.path.join("enable-prompt"), "").unwrap();
+        let mut shell = ZshTestPty::spawn(&home.path, 100);
+        shell.send(b"echo yes");
+        shell.wait_for_after(0, r#""cursor":8"#);
+        shell.send(b"\x1b[9116~");
+        shell.wait_for_after(0, r#""cursor":0"#);
+        shell.send(b"\x1b[9117~\x1b[9113~");
+        let progress = shell.wait_for_after(0, r#""cursor":9"#);
+        assert!(!progress.contains("command_start"));
+        let from = shell.output_checkpoint();
+        shell.send(b"\x1b[9114~");
+        shell.wait_for_after(from, r#""cursor":8"#);
+        let out = shell.run_line("");
+        assert!(out.contains(r#""command":"echo yes""#));
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn zsh_history_bootstrap_supplies_bounded_defaults_and_one_import() {
         let bootstrap = Path::new("/tmp/ultra-bootstrap");
@@ -1852,9 +2104,12 @@ setopt INC_APPEND_HISTORY_TIME
         assert_eq!(second, b"next");
         assert_eq!(
             markers,
-            vec![ShellMarker::Cwd {
-                cwd: "/tmp/work".to_owned()
-            }]
+            vec![(
+                0,
+                ShellMarker::Cwd {
+                    cwd: "/tmp/work".to_owned()
+                }
+            )]
         );
     }
 
@@ -1870,10 +2125,13 @@ setopt INC_APPEND_HISTORY_TIME
         assert_eq!(
             markers,
             vec![
-                ShellMarker::CommandStart {
-                    command: "cargo test --workspace".to_owned()
-                },
-                ShellMarker::CommandFinish
+                (
+                    6,
+                    ShellMarker::CommandStart {
+                        command: "cargo test --workspace".to_owned()
+                    }
+                ),
+                (11, ShellMarker::CommandFinish { status: 0 })
             ]
         );
     }
@@ -1890,5 +2148,149 @@ setopt INC_APPEND_HISTORY_TIME
             &values[1],
             OscMetadata::Directory(path) if path == Path::new("/tmp/hello world")
         ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn zsh_reports_status_even_with_a_prompt_plugin() {
+        let home = ZshTestHome::new(
+            "autoload -Uz add-zsh-hook\nuser_prompt() { return 0; }\nadd-zsh-hook precmd user_prompt",
+        );
+        let mut shell = ZshTestPty::spawn(&home.path, 1000);
+        let out = shell.run_line("false");
+        assert!(out.contains(r#""command_finish","status":1"#), "{out:?}");
+        assert!(
+            shell
+                .run_line("true")
+                .contains(r#""command_finish","status":0"#)
+        );
+    }
+
+    #[test]
+    fn osc133_uses_exact_boundaries_and_handles_fragmented_terminators() {
+        let bytes = b"\x1b]133;A\x07host$ \x1b]133;B\x1b\\echo hi\r\n\x1b]133;C;ignored\x07hi\r\n\x1b]133;D;7\x1b\\\x1b]133;A\x07next$ ";
+        for chunk in [1, bytes.len()] {
+            let (tx, rx) = unbounded();
+            let mut parser = vt100::Parser::new_with_callbacks(2, 40, 20, ShellCallbacks::new(tx));
+            for part in bytes.chunks(chunk) {
+                parser.process(part);
+            }
+            assert!(!parser.callbacks().bell);
+            assert_eq!(
+                rx.try_recv().unwrap(),
+                TerminalEvent::OscCommandStarted(Some("echo hi".into()))
+            );
+            let TerminalEvent::CommandFinished {
+                osc: true,
+                status: Some(7),
+                output: Some(span),
+                ..
+            } = rx.try_recv().unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(crate::buffer::text(parser.screen(), span).unwrap(), "hi");
+            assert!(rx.is_empty());
+        }
+    }
+
+    #[test]
+    fn osc133_ignores_duplicate_and_alternate_markers_and_preserves_unknown_status() {
+        let (tx, rx) = unbounded();
+        let mut parser = vt100::Parser::new_with_callbacks(4, 40, 20, ShellCallbacks::new(tx));
+        parser.process(b"\x1b]133;D;0\x07\x1b[?1049h\x1b]133;C\x07\x1b[?1049l");
+        assert!(rx.is_empty());
+        for end in [b"D".as_slice(), b"D;invalid", b"A"] {
+            parser.process(b"\x1b]133;C\x07\x1b]133;C\x07\x1b]133;");
+            parser.process(end);
+            parser.process(b"\x07");
+            assert_eq!(
+                rx.try_recv().unwrap(),
+                TerminalEvent::OscCommandStarted(None)
+            );
+            assert!(matches!(
+                rx.try_recv(),
+                Ok(TerminalEvent::CommandFinished {
+                    status: None,
+                    output: None,
+                    ..
+                })
+            ));
+            assert!(rx.is_empty());
+        }
+    }
+
+    #[test]
+    fn osc133_nested_ssh_preserves_native_shell_events() {
+        let mut engine = TerminalEngine::spawn_with_options(TerminalSpawnOptions {
+            command:TerminalSpawnCommand::Program{
+                executable:"/bin/sh".into(),args:vec!["-c".into(),r#"printf '\037{"event":"command_start","command":"ssh host"}\037\033]133;C\007\033]133;A\007host$ \033]133;B\007false\n\033]133;C\007test\n\033]133;D;1\007\037{"event":"command_finish","status":0}\037\033]133;D;0\007'; sleep 2"#.into()],env:vec![]},
+            cwd:std::env::temp_dir(),scrollback:100
+        }).unwrap();
+        let rx = engine.event_receiver();
+        let mut events = Vec::new();
+        for _ in 0..100 {
+            engine.drain();
+            events.extend(
+                rx.try_iter()
+                    .filter(|e| !matches!(e, TerminalEvent::OutputReady)),
+            );
+            if events.len() >= 4 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            matches!(events.as_slice(), [
+            TerminalEvent::CommandStarted(_),
+            TerminalEvent::OscCommandStarted(Some(cmd)),
+            TerminalEvent::CommandFinished{osc:true,status:Some(1),output:Some(_),..},
+            TerminalEvent::CommandFinished{osc:false,status:Some(0),..}
+        ] if cmd=="false"),
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn output_boundaries_bells_and_search_use_the_real_pty() {
+        let mut engine=TerminalEngine::spawn_with_options(TerminalSpawnOptions{
+            command:TerminalSpawnCommand::Program{
+                executable:"/bin/sh".into(),args:vec!["-c".into(),r#"printf 'before\037{"event":"command_start","command":"demo"}\037HeLLo\nworld\n\037{"event":"command_finish","status":7}\037prompt\007'; sleep 2"#.into()],env:vec![]},
+            cwd:std::env::temp_dir(),scrollback:100
+        }).unwrap();
+        let rx = engine.event_receiver();
+        let mut output = None;
+        let mut bell = false;
+        for _ in 0..100 {
+            engine.drain();
+            for event in rx.try_iter() {
+                match event {
+                    TerminalEvent::CommandFinished {
+                        status,
+                        output: span,
+                        ..
+                    } => {
+                        assert_eq!(status, Some(7));
+                        output = span
+                    }
+                    TerminalEvent::Bell => bell = true,
+                    _ => {}
+                }
+            }
+            if bell && output.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(bell);
+        assert_eq!(engine.buffer_text(output.unwrap()).unwrap(), "HeLLo\nworld");
+        let handle = Arc::new(std::sync::Mutex::new(engine));
+        let weak = Arc::downgrade(&handle);
+        let search =
+            |q, case, re| crate::buffer::search(&weak, q, case, re, &AtomicBool::new(false));
+        assert_eq!(search("hello", false, false).unwrap().len(), 1);
+        assert!(search("hello", true, false).unwrap().is_empty());
+        assert_eq!(search("He.*o|world", true, true).unwrap().len(), 2);
+        assert!(search("[", true, true).is_err());
     }
 }

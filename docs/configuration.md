@@ -31,6 +31,9 @@ settings.
 | `scrollback` | integer | `10000` | Clamped to 1,000 through 200,000 lines. Also supplies default Zsh history sizes for new terminals when the user has not configured them. |
 | `terminal_mouse_bypass_modifier` | enum | `Shift` | `Shift`, `Alt`, `Logo`, or `Disabled`. |
 | `terminal_scroll_direction` | enum | `Natural` | `Natural` or `Inverted`. |
+| `activity_notifications` | boolean | `false` | Allow macOS notifications for background bells and long command completions. |
+| `prompt_editing` | boolean | `false` | Enable ZLE keyboard shortcuts in new local Zsh tabs with Emacs bindings. |
+| `zsh_suggestions` | boolean | `false` | Load the installed Homebrew zsh-autosuggestions plugin in new Zsh tabs. |
 | `confirm_paste` | boolean | `true` | Prompt before multiline pastes in a terminal or agent. |
 | `plaintext_recovery_opt_in` | boolean | `false` | Save unencrypted drafts under `Recovery/` for crash recovery. |
 | `collapse_empty_pane_after_tab_move` | boolean | `false` | Remove an emptied pane after moving its last tab. |

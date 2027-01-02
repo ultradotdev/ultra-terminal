@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
 crossbeam-channel = "0.5"
 libc = "0.2"
 portable-pty = "0.9"

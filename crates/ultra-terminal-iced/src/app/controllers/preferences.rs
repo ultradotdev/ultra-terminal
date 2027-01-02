@@ -21,15 +21,17 @@ pub(crate) enum PreferencesCategory {
     General,
     Appearance,
     Terminal,
+    Connections,
     Workspace,
     Keybindings,
 }
 
 impl PreferencesCategory {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::General,
         Self::Appearance,
         Self::Terminal,
+        Self::Connections,
         Self::Workspace,
         Self::Keybindings,
     ];
@@ -38,6 +40,7 @@ impl PreferencesCategory {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Connections => "Shell & Connections",
             Self::Terminal => "Terminal",
             Self::Workspace => "Workspace",
             Self::Keybindings => "Keybindings",
@@ -46,6 +49,7 @@ impl PreferencesCategory {
 }
 
 pub(crate) struct PreferencesController {
+    pub shell_config: shell_config::State,
     pub category: PreferencesCategory,
     pub theme_names: Vec<String>,
     pub custom_theme_names: Vec<String>,
@@ -75,16 +79,31 @@ impl PreferencesController {
             PreferencesMessage::PreferencesOpened => {
                 ControllerResult::effect(AppEffect::Route(AppRoute::OpenPreferences))
             }
+            PreferencesMessage::ShellConfig(action) => self.shell_config.update(action),
             PreferencesMessage::PreferencesClosed => self
                 .commit_numeric_drafts(ALL_NUMERIC_DRAFTS)
                 .with_effect(AppEffect::Route(AppRoute::ClosePreferences)),
             PreferencesMessage::PreferencesCategorySelected(category) => {
                 self.category = category;
-                ControllerResult::effect(AppEffect::TransferFocus(FocusAddress {
+                let action = if category == PreferencesCategory::Connections {
+                    self.shell_config.open()
+                } else {
+                    ControllerResult::none()
+                };
+                action.with_effect(AppEffect::TransferFocus(FocusAddress {
                     target: FocusTarget::Preferences,
                     ..FocusAddress::default()
                 }))
             }
+            PreferencesMessage::PromptEditingSelected(value) => ControllerResult::effect(
+                AppEffect::ApplySettings(SettingsPatch::PromptEditing(value)),
+            ),
+            PreferencesMessage::ZshSuggestionsSelected(value) => ControllerResult::effect(
+                AppEffect::ApplySettings(SettingsPatch::ZshSuggestions(value)),
+            ),
+            PreferencesMessage::ActivityNotificationsSelected(value) => ControllerResult::effect(
+                AppEffect::ApplySettings(SettingsPatch::ActivityNotifications(value)),
+            ),
             PreferencesMessage::ConfirmPasteSelected(value) => ControllerResult::effect(
                 AppEffect::ApplySettings(SettingsPatch::ConfirmPaste(value)),
             ),
@@ -581,6 +600,7 @@ mod tests {
     fn controller() -> PreferencesController {
         PreferencesController {
             category: PreferencesCategory::General,
+            shell_config: Default::default(),
             theme_names: Vec::new(),
             custom_theme_names: Vec::new(),
             pending_theme_import: None,

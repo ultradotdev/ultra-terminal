@@ -67,6 +67,7 @@ impl App {
         let content = match self.preferences.category {
             PreferencesCategory::General => self.preferences_general_view(),
             PreferencesCategory::Appearance => self.preferences_appearance_view(),
+            PreferencesCategory::Connections => self.preferences.shell_config.view(),
             PreferencesCategory::Terminal => self.preferences_terminal_view(),
             PreferencesCategory::Workspace => self.preferences_workspace_view(),
             PreferencesCategory::Keybindings => self.preferences_keybindings_view(),
@@ -112,18 +113,18 @@ impl App {
                     ]),
                 ),
                 controls::setting_row(
-                    "Confirm multiline paste",
-                    "Review line breaks and tabs before pasting into a terminal or agent.",
+                    "Activity notifications",
+                    "Notify on macOS when background commands finish after 10 seconds or a terminal rings its bell.",
                     controls::PreferenceSegmentedControl::view([
                         controls::SegmentSpec {
                             label: "On",
-                            selected: self.config.confirm_paste,
-                            message: Message::ConfirmPasteSelected(true),
+                            selected: self.config.activity_notifications,
+                            message: Message::ActivityNotificationsSelected(true),
                         },
                         controls::SegmentSpec {
                             label: "Off",
-                            selected: !self.config.confirm_paste,
-                            message: Message::ConfirmPasteSelected(false),
+                            selected: !self.config.activity_notifications,
+                            message: Message::ActivityNotificationsSelected(false),
                         },
                     ]),
                 ),
@@ -407,6 +408,38 @@ impl App {
                 )
                 .width(Length::Fill)
                 .into(),
+            ),
+            controls::setting_row(
+                "Enhanced prompt editing",
+                "Use Mac editing shortcuts in new Zsh tabs with Emacs bindings.",
+                controls::PreferenceSegmentedControl::view([
+                    controls::SegmentSpec {
+                        label: "On",
+                        selected: self.config.prompt_editing,
+                        message: Message::PromptEditingSelected(true),
+                    },
+                    controls::SegmentSpec {
+                        label: "Off",
+                        selected: !self.config.prompt_editing,
+                        message: Message::PromptEditingSelected(false),
+                    },
+                ]),
+            ),
+            controls::setting_row(
+                "Zsh suggestions",
+                "Load Homebrew’s zsh-autosuggestions in new Zsh tabs. Install with brew install zsh-autosuggestions.",
+                controls::PreferenceSegmentedControl::view([
+                    controls::SegmentSpec {
+                        label: "On",
+                        selected: self.config.zsh_suggestions,
+                        message: Message::ZshSuggestionsSelected(true),
+                    },
+                    controls::SegmentSpec {
+                        label: "Off",
+                        selected: !self.config.zsh_suggestions,
+                        message: Message::ZshSuggestionsSelected(false),
+                    },
+                ]),
             ),
             controls::setting_row(
                 "Scrollback",

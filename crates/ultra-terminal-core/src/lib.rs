@@ -1,3 +1,4 @@
+pub mod buffer;
 mod engine;
 mod input;
 mod protocol;

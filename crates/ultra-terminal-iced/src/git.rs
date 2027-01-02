@@ -6726,7 +6726,7 @@ mod tests {
                         conflicted: false,
                     })
                     .collect();
-                service
+                let mut result = service
                     .apply_catalog_event(
                         GitCatalogEvent::Batch {
                             generation,
@@ -6735,6 +6735,15 @@ mod tests {
                         &HashSet::new(),
                     )
                     .unwrap();
+                // Under load the wall-clock budget can yield before the record
+                // limit. Drive the same continuation the workbench schedules.
+                while result.continue_ingestion {
+                    let pending = service.pending_catalog_records.len();
+                    result = service
+                        .apply_catalog_event(GitCatalogEvent::Continue { generation }, &HashSet::new())
+                        .unwrap();
+                    assert!(service.pending_catalog_records.len() < pending);
+                }
                 assert!(
                     service
                         .catalog_ingestion_metrics

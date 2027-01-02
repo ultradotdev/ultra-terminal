@@ -42,6 +42,7 @@ pub struct TerminalCanvas {
     /// Offer a blinking plain caret to the Core Animation layer
     /// (`crate::native_caret`) instead of blinking it with Metal frames.
     pub native_caret: bool,
+    pub matches: Vec<(ultra_terminal_core::buffer::Cells, bool)>,
     pub selection: Option<((u16, u16), (u16, u16))>,
     pub pointer_captured: bool,
     pub application_mouse_reporting: bool,
@@ -265,7 +266,12 @@ impl canvas::Program<TerminalCanvasMessage> for TerminalCanvas {
         });
 
         let mut selection = canvas::Frame::new(renderer, bounds.size());
-        if let Some((start, end)) = visible_selection(self.selection) {
+        for ((start, end), active) in self
+            .matches
+            .iter()
+            .copied()
+            .chain(self.selection.map(|s| (s, false)))
+        {
             let (start, end) = if start <= end {
                 (start, end)
             } else {
@@ -286,9 +292,22 @@ impl canvas::Program<TerminalCanvasMessage> for TerminalCanvas {
                         .cell(row, col)
                         .map(|cell| terminal_selection_color(&self.theme, cell))
                         .unwrap_or(self.theme.selection);
+                    if active {
+                        selection.fill_rectangle(
+                            IcedPoint::new(
+                                col as f32 * self.cell_width,
+                                (row as f32 + 1.) * self.row_height - 2.,
+                            ),
+                            Size::new(self.cell_width, 2.),
+                            rgb(self.theme.foreground),
+                        );
+                    }
                     selection.fill_rectangle(
                         IcedPoint::new(col as f32 * self.cell_width, row as f32 * self.row_height),
-                        Size::new(self.cell_width, self.row_height),
+                        Size::new(
+                            self.cell_width,
+                            self.row_height - if active { 2. } else { 0. },
+                        ),
                         rgb(selection_color),
                     );
                 }
@@ -655,12 +674,6 @@ fn hyperlink_at(
     snapshot.cell(cell.row, cell.col)?.hyperlink
 }
 
-fn visible_selection(
-    selection: Option<((u16, u16), (u16, u16))>,
-) -> Option<((u16, u16), (u16, u16))> {
-    selection.filter(|(start, end)| start != end)
-}
-
 /// The painted caret in window coordinates, clipped to the canvas.
 fn native_caret_rect(
     shape: CursorShape,
@@ -978,15 +991,6 @@ mod tests {
         assert!(STARSHIP_GLYPH_FIXTURE.ends_with("╰─❯"));
     }
 
-    #[test]
-    fn a_click_without_a_drag_does_not_paint_a_terminal_selection() {
-        assert_eq!(visible_selection(Some(((7, 12), (7, 12)))), None);
-        assert_eq!(
-            visible_selection(Some(((7, 12), (7, 13)))),
-            Some(((7, 12), (7, 13)))
-        );
-    }
-
     fn assert_selection_is_visible(theme: &TerminalTheme, cell: CellSnapshot) {
         let (foreground, background) = resolved_cell_colors(theme, &cell);
         let selection = terminal_selection_color(theme, &cell);
@@ -1289,6 +1293,7 @@ mod tests {
             focused: true,
             cursor_visible: true,
             native_caret: false,
+            matches: vec![],
             selection: None,
             pointer_captured: false,
             application_mouse_reporting: false,

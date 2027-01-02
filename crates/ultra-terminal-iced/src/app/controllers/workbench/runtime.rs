@@ -697,6 +697,27 @@ impl App {
             _ => {}
         }
         match descriptor.route {
+            CommandRoute::CommandOutput(action) => {
+                let tab = target
+                    .pane
+                    .and_then(|p| self.active_project().general_at(p))
+                    .and_then(|w| w.active_terminal_tab());
+                if target.focus_kind == CommandFocusKind::Terminal
+                    && tab.is_some_and(|t| action.available(t))
+                {
+                    CommandAvailability::Enabled
+                } else {
+                    disabled("No matching shell command in this terminal")
+                }
+            }
+            CommandRoute::Find
+                if matches!(
+                    target.focus_kind,
+                    CommandFocusKind::Terminal | CommandFocusKind::Agent
+                ) =>
+            {
+                CommandAvailability::Enabled
+            }
             CommandRoute::Find | CommandRoute::FindAndReplace
                 if target.focus_kind != CommandFocusKind::Editor =>
             {
@@ -788,11 +809,12 @@ impl App {
                     .and_then(|pane| {
                         let tab_id = target.tab_id?;
                         let workspace = self.active_project().general_at(pane)?;
-                        let terminal_id = workspace.workspace_tab(tab_id)?.content.terminal()?.id;
-                        self.selected_text(TerminalTabScope {
-                            workspace: pane,
-                            tab_id: terminal_id,
-                        })
+                        workspace
+                            .workspace_tab(tab_id)?
+                            .content
+                            .terminal()?
+                            .has_selection()
+                            .then_some(())
                     })
                     .map_or_else(
                         || disabled("The focused terminal has no local selection"),
@@ -800,7 +822,11 @@ impl App {
                     ),
                 CommandFocusKind::Agent => target
                     .agent
-                    .and_then(|scope| self.agent_selected_text(scope))
+                    .and_then(|scope| {
+                        self.pty_runtime(PtyTabScope::Agent(scope))?
+                            .has_selection()
+                            .then_some(())
+                    })
                     .map_or_else(
                         || disabled("The focused Agent has no local selection"),
                         |_| CommandAvailability::Enabled,
@@ -1286,7 +1312,8 @@ impl App {
             // original key event. While the Iced-owned Preview location field
             // is focused, leave its standard text-editing chords to the
             // text_input so they cannot be redirected to a WKWebView.
-            let shortcut = if target.focus_kind == CommandFocusKind::PreviewLocation
+            let shortcut = if (self.workbench.terminal_find.is_some()
+                || target.focus_kind == CommandFocusKind::PreviewLocation)
                 && matches!(
                     descriptor.route,
                     CommandRoute::Cut
@@ -1772,6 +1799,15 @@ impl App {
         };
         match route {
             CommandRoute::Internal => Task::none(),
+            CommandRoute::CommandOutput(action) => self.command_output(action),
+            CommandRoute::Find
+                if matches!(
+                    target.focus_kind,
+                    CommandFocusKind::Terminal | CommandFocusKind::Agent
+                ) =>
+            {
+                self.open_terminal_find()
+            }
             CommandRoute::CheckForUpdates => {
                 crate::updates::check();
                 Task::none()
@@ -5455,6 +5491,9 @@ impl App {
                 }
             }
             PaneWorkspaceMessage::Canvas(tab_id, message) => {
+                if matches!(message, TerminalCanvasMessage::Pressed { .. }) {
+                    self.workbench.terminal_find = None;
+                }
                 let tab_scope = TerminalTabScope {
                     workspace: scope,
                     tab_id,
@@ -5513,10 +5552,7 @@ impl App {
                             }
                             TerminalMousePolicy::Local if button == TerminalMouseButton::Left => {
                                 if let Some(tab) = self.terminal_tab_mut(tab_scope) {
-                                    tab.view.selection = Some(TerminalSelection {
-                                        start: (cell.row, cell.col),
-                                        end: (cell.row, cell.col),
-                                    });
+                                    tab.begin_selection((cell.row, cell.col), (cell.row, cell.col));
                                     tab.view.pointer_capture = Some(TerminalPointerCapture {
                                         button,
                                         last_cell: cell,
@@ -5552,9 +5588,7 @@ impl App {
                                 ..
                             }) => {
                                 if let Some(tab) = self.terminal_tab_mut(tab_scope) {
-                                    if let Some(selection) = &mut tab.view.selection {
-                                        selection.end = (cell.row, cell.col);
-                                    }
+                                    tab.extend_selection(cell.row, cell.col);
                                     if let Some(capture) = &mut tab.view.pointer_capture {
                                         capture.last_cell = cell;
                                     }
@@ -5594,13 +5628,20 @@ impl App {
                             Some(capture)
                                 if capture.kind == TerminalPointerCaptureKind::LocalSelection =>
                             {
-                                if let Some(tab) = self.terminal_tab_mut(tab_scope)
-                                    && tab
+                                if let Some(tab) = self.terminal_tab_mut(tab_scope) {
+                                    // Fast drags can end before the last motion event arrives.
+                                    if let Some(end) = cell
+                                        && end != capture.last_cell
+                                    {
+                                        tab.extend_selection(end.row, end.col);
+                                    }
+                                    if tab
                                         .view
                                         .selection
-                                        .is_some_and(|selection| selection.start == selection.end)
-                                {
-                                    tab.view.selection = None;
+                                        .is_some_and(|span| span.start == span.end)
+                                    {
+                                        tab.view.selection = None;
+                                    }
                                 }
                             }
                             Some(_) | None => {
@@ -5647,6 +5688,9 @@ impl App {
                 });
             }
             PaneWorkspaceMessage::AgentCanvas(agent_tab_id, message) => {
+                if matches!(message, TerminalCanvasMessage::Pressed { .. }) {
+                    self.workbench.terminal_find = None;
+                }
                 let agent_scope = self
                     .active_project()
                     .general_at(scope)
@@ -6043,9 +6087,50 @@ impl App {
                     tab.command_started(command);
                 }
             }
-            TerminalEvent::CommandFinished => {
+            TerminalEvent::OscCommandStarted(label) => {
                 if let Some(tab) = self.terminal_tab_mut(scope) {
-                    tab.command_finished();
+                    tab.osc_command_started(label);
+                }
+            }
+            TerminalEvent::CommandFinished {
+                osc,
+                status,
+                elapsed,
+                output,
+            } => {
+                let background = !self.window.focused || !self.focus.is_terminal_tab(scope);
+                let state = status.map(|status| {
+                    if status == 0 {
+                        workspace::Attention::Done
+                    } else {
+                        workspace::Attention::Failed
+                    }
+                });
+                if let Some(tab) = self.terminal_tab_mut(scope) {
+                    if osc {
+                        tab.osc_command_finished();
+                    } else {
+                        tab.command_finished();
+                    }
+                    let activity = &mut tab.activity;
+                    activity.outcome = status.map(|code| (code, elapsed));
+                    activity.output = output;
+                    activity.index = None;
+                    if let Some(span) = output {
+                        if activity.previous.len() >= 128 {
+                            activity.previous.pop_front();
+                        }
+                        activity.previous.push_back(span);
+                    }
+                    if background {
+                        activity.unread = state
+                    }
+                }
+                if background
+                    && elapsed >= Duration::from_secs(10)
+                    && let Some(state) = state
+                {
+                    self.background_notice(state)
                 }
             }
             TerminalEvent::Error(error) => {
@@ -6056,6 +6141,14 @@ impl App {
                     tab.mark_process_exited();
                 }
                 self.notify(message, NotificationKind::Error);
+            }
+            TerminalEvent::Bell => {
+                if !self.window.focused || !self.focus.is_terminal_tab(scope) {
+                    if let Some(tab) = self.terminal_tab_mut(scope) {
+                        tab.activity.unread = Some(workspace::Attention::Bell);
+                    }
+                    self.background_notice(workspace::Attention::Bell);
+                }
             }
             TerminalEvent::OutputReady => {}
         }
@@ -6087,9 +6180,18 @@ impl App {
                 }
             }
             TerminalEvent::TitleChanged(_)
+            | TerminalEvent::OscCommandStarted(_)
             | TerminalEvent::CommandStarted(_)
-            | TerminalEvent::CommandFinished
+            | TerminalEvent::CommandFinished { .. }
             | TerminalEvent::OutputReady => {}
+            TerminalEvent::Bell => {
+                if !self.window.focused || !self.focus.is_agent_tab(scope) {
+                    if let Some(tab) = self.agent_tab_mut(scope) {
+                        tab.unread = Some(workspace::Attention::Bell);
+                    }
+                    self.background_notice(workspace::Attention::Bell);
+                }
+            }
             TerminalEvent::Error(error) => {
                 let session = if let Some(tab) = self.agent_tab_mut(scope) {
                     let session = tab.session.clone();
@@ -6113,6 +6215,7 @@ impl App {
                     let session = tab.session.clone();
                     let provider = tab.provider.clone();
                     let unresolved = session.is_none();
+                    tab.unread = Some(workspace::Attention::Done);
                     tab.mark_exited(None, Some(message));
                     (session, Some(provider), unresolved)
                 } else {
@@ -6192,7 +6295,10 @@ impl App {
         (tab.id == scope.agent_tab_id).then_some(tab)
     }
 
-    fn pty_runtime(&self, scope: PtyTabScope) -> Option<&workspace::PtyTabRuntime> {
+    pub(in crate::app) fn pty_runtime(
+        &self,
+        scope: PtyTabScope,
+    ) -> Option<&workspace::PtyTabRuntime> {
         match scope {
             PtyTabScope::Terminal(scope) => {
                 let project = self
@@ -6409,10 +6515,7 @@ impl App {
                     }
                     TerminalMousePolicy::Local if button == TerminalMouseButton::Left => {
                         if let Some(runtime) = self.pty_runtime_mut(scope) {
-                            runtime.view.selection = Some(TerminalSelection {
-                                start: (cell.row, cell.col),
-                                end: (cell.row, cell.col),
-                            });
+                            runtime.begin_selection((cell.row, cell.col), (cell.row, cell.col));
                             runtime.view.pointer_capture = Some(TerminalPointerCapture {
                                 button,
                                 last_cell: cell,
@@ -6448,9 +6551,7 @@ impl App {
                         ..
                     }) => {
                         if let Some(runtime) = self.pty_runtime_mut(scope) {
-                            if let Some(selection) = &mut runtime.view.selection {
-                                selection.end = (cell.row, cell.col);
-                            }
+                            runtime.extend_selection(cell.row, cell.col);
                             if let Some(capture) = &mut runtime.view.pointer_capture {
                                 capture.last_cell = cell;
                             }
@@ -8337,7 +8438,7 @@ impl App {
             snapshot.cols.saturating_sub(1),
         );
         if let Some(tab) = self.terminal_tab_mut(scope) {
-            tab.view.selection = Some(TerminalSelection { start: (0, 0), end });
+            tab.begin_selection((0, 0), end);
         }
     }
 
@@ -8353,88 +8454,15 @@ impl App {
             .agent_tab_mut(scope)
             .and_then(workspace::AgentTab::running_runtime_mut)
         {
-            runtime.view.selection = Some(TerminalSelection { start: (0, 0), end });
+            runtime.begin_selection((0, 0), end);
         }
     }
 
     pub(in crate::app) fn selected_text(&self, scope: TerminalTabScope) -> Option<String> {
-        let selection = self
-            .workbench
-            .projects
-            .iter()
-            .find(|project| project.id == scope.workspace.project_id)?
-            .general_at(scope.workspace)?
-            .tab(scope.tab_id)?
-            .view
-            .selection
-            .map(|selection| (selection.start, selection.end));
-        let (start, end) = selection?;
-        if start == end {
-            return None;
-        }
-        let snapshot = self.terminal_snapshot(scope)?;
-        let (start, end) = if start <= end {
-            (start, end)
-        } else {
-            (end, start)
-        };
-        let mut output = String::new();
-        for row in start.0..=end.0.min(snapshot.rows.saturating_sub(1)) {
-            let from = if row == start.0 { start.1 } else { 0 };
-            let to = if row == end.0 {
-                end.1
-            } else {
-                snapshot.cols.saturating_sub(1)
-            };
-            for col in from..=to.min(snapshot.cols.saturating_sub(1)) {
-                if let Some(cell) = snapshot.cell(row, col) {
-                    if !cell.wide_continuation {
-                        output.push_str(&cell.text);
-                    }
-                }
-            }
-            if row != end.0 {
-                output.push('\n');
-            }
-        }
-        Some(output)
+        self.pty_runtime(PtyTabScope::Terminal(scope))?
+            .selected_text()
     }
-
     pub(in crate::app) fn agent_selected_text(&self, scope: AgentTabScope) -> Option<String> {
-        let runtime = self.agent_tab(scope)?.running_runtime()?;
-        let selection = runtime
-            .view
-            .selection
-            .map(|selection| (selection.start, selection.end));
-        let (start, end) = selection?;
-        if start == end {
-            return None;
-        }
-        let snapshot = self.agent_snapshot(scope)?;
-        let (start, end) = if start <= end {
-            (start, end)
-        } else {
-            (end, start)
-        };
-        let mut output = String::new();
-        for row in start.0..=end.0.min(snapshot.rows.saturating_sub(1)) {
-            let from = if row == start.0 { start.1 } else { 0 };
-            let to = if row == end.0 {
-                end.1
-            } else {
-                snapshot.cols.saturating_sub(1)
-            };
-            for col in from..=to.min(snapshot.cols.saturating_sub(1)) {
-                if let Some(cell) = snapshot.cell(row, col)
-                    && !cell.wide_continuation
-                {
-                    output.push_str(&cell.text);
-                }
-            }
-            if row != end.0 {
-                output.push('\n');
-            }
-        }
-        Some(output)
+        self.pty_runtime(PtyTabScope::Agent(scope))?.selected_text()
     }
 }

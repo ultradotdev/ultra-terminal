@@ -444,6 +444,10 @@ impl App {
         self.shell.state.foreground_view = Some(ForegroundView::Preferences);
         self.preferences.category = match state.as_str() {
             "appearance" | "theme-font" => PreferencesCategory::Appearance,
+            "connections" | "ssh-edit" => {
+                self.preferences.shell_config.preview(state == "ssh-edit");
+                PreferencesCategory::Connections
+            }
             "terminal" => PreferencesCategory::Terminal,
             "workspace" => PreferencesCategory::Workspace,
             "keybindings" | "conflict" | "warning" => PreferencesCategory::Keybindings,
