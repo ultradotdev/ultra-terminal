@@ -6,7 +6,7 @@ fn paste_needs_review(text: &str, warn: bool) -> bool {
 }
 
 impl App {
-    fn request_paste(&mut self, scope: PtyTabScope, text: String) {
+    pub(super) fn request_paste(&mut self, scope: PtyTabScope, text: String) {
         if self.focused_pty_scope() != Some(scope) || self.confirmation_surface().is_some() {
             return;
         }
@@ -56,6 +56,27 @@ impl App {
                 Message::DesignLab(message) => self.design_lab.update(message),
             };
         let task = self.apply_controller_result(result);
+        if self.workbench.terminal_find.as_ref().is_some_and(|find| {
+            Some(find.scope) != self.focused_pty_scope() || self.confirmation_surface().is_some()
+        }) {
+            self.workbench.terminal_find = None;
+        }
+        if self.window.focused
+            && let Some(scope) = self.focused_pty_scope()
+        {
+            match scope {
+                PtyTabScope::Terminal(t) => {
+                    if let Some(tab) = self.terminal_tab_mut(t) {
+                        tab.activity.unread = None
+                    }
+                }
+                PtyTabScope::Agent(t) => {
+                    if let Some(tab) = self.agent_tab_mut(t) {
+                        tab.unread = None
+                    }
+                }
+            }
+        }
         // An asynchronous confirmation always takes priority over onboarding.
         if self.shell.tour.is_some() && self.dialog_cancel_message().is_some() {
             self.shell.tour = None;
@@ -101,9 +122,40 @@ impl App {
                 self.dismiss_open_overlay();
                 self.shell.state.foreground_view = Some(ForegroundView::Preferences);
                 self.capture_focus_target(FocusTarget::Preferences);
+                if self.preferences.category == PreferencesCategory::Connections {
+                    return self.preferences.shell_config.open().task;
+                }
                 Task::none()
             }
+            AppEffect::Route(AppRoute::ConnectSsh(host)) => {
+                let scope = self.active_project().primary_pane_scope();
+                let mut next = self.workbench.next_tab_id;
+                let scrollback = self.config.scrollback;
+                let result = self
+                    .active_project_mut()
+                    .general_at_mut(scope)
+                    .ok_or_else(|| anyhow::anyhow!("Terminal pane unavailable"))
+                    .and_then(|w| w.add_ssh(&mut next, host, scrollback));
+                match result {
+                    Ok(tab_id) => {
+                        self.workbench.next_tab_id = next;
+                        let target = TerminalTabScope {
+                            workspace: scope,
+                            tab_id,
+                        };
+                        self.transfer_terminal_focus(target);
+                        self.resize_terminal_workspace(scope);
+                        self.mark_persistence();
+                        self.refresh_following_inspector_for_terminal(target)
+                    }
+                    Err(e) => {
+                        self.notify(e.to_string(), NotificationKind::Error);
+                        Task::none()
+                    }
+                }
+            }
             AppEffect::Route(AppRoute::ClosePreferences) => {
+                self.preferences.shell_config.close();
                 self.shell.state.foreground_view = None;
                 self.dismiss_focus_target(FocusTarget::Preferences);
                 Task::none()
@@ -201,6 +253,30 @@ impl App {
                 }
                 Err(error) => self.notify(error, NotificationKind::Error),
             },
+            SettingsPatch::PromptEditing(value) => {
+                self.config.prompt_editing = value;
+                self.save_config_silently();
+            }
+            SettingsPatch::ZshSuggestions(value) => {
+                self.config.zsh_suggestions = value;
+                self.save_config_silently();
+                if value
+                    && !Path::new("/opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh")
+                        .is_file()
+                {
+                    self.notify(
+                        "Install with brew install zsh-autosuggestions, then open a new Zsh tab",
+                        NotificationKind::Info,
+                    );
+                }
+            }
+            SettingsPatch::ActivityNotifications(value) => {
+                self.config.activity_notifications = value;
+                self.save_config_silently();
+                if value {
+                    terminal_tools::desktop_notice(0);
+                }
+            }
             SettingsPatch::ConfirmPaste(value) => {
                 self.config.confirm_paste = value;
 
@@ -1081,6 +1157,7 @@ impl App {
             return Task::none();
         }
         match message {
+            WorkbenchMessage::TerminalFind(action) => return self.update_terminal_find(action),
             WorkbenchMessage::PreviewAddressFocused(id) => {
                 self.transfer_preview_location_focus(id);
             }

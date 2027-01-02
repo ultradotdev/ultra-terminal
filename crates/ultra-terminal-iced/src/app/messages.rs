@@ -221,6 +221,7 @@ define_controller_message! {
 
 define_controller_message! {
     WorkbenchMessage => Workbench {
+        TerminalFind(arg0: terminal_tools::Action),
         PaneWorkspaceScoped(arg0: PaneWorkspaceScope, arg1: Box<PaneWorkspaceMessage>),
         CommandRequested(arg0: CommandRequest),
         NativeMenuCommandRequested(arg0: String),
@@ -502,7 +503,11 @@ define_controller_message! {
         PreferencesOpened,
         PreferencesClosed,
         PreferencesCategorySelected(arg0: PreferencesCategory),
+        ShellConfig(arg0: shell_config::Action),
         ConfirmPasteSelected(arg0: bool),
+        ActivityNotificationsSelected(arg0: bool),
+        PromptEditingSelected(arg0: bool),
+        ZshSuggestionsSelected(arg0: bool),
         CrashRecoverySelected(arg0: bool),
         RestoreWorkspaceSelected(arg0: bool),
         WrapLongLinesSelected(arg0: bool),

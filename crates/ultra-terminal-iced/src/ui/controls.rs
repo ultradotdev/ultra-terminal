@@ -2600,6 +2600,7 @@ pub struct ProjectRail;
 
 impl ProjectRail {
     pub fn terminal<'a, Message: Clone + 'a>(
+        activity: Option<&'static str>,
         collapsed: bool,
         selected: bool,
         message: Message,
@@ -2611,7 +2612,8 @@ impl ProjectRail {
         } else {
             row![
                 Icon::Terminal.text(),
-                text("Terminal").size(Typography::TITLE)
+                text(activity.map_or_else(|| "Terminal".to_string(), |s| format!("Terminal  {s}")))
+                    .size(Typography::TITLE)
             ]
             .align_y(Alignment::Center)
             .spacing(Metrics::SPACE_2)

@@ -43,6 +43,7 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.10"
+ring = "0.17.14"
 shell-words = "1"
 syn = { version = "2", features = ["full", "visit"] }
 syntect = { version = "5", default-features = false, features = ["default-themes", "regex-onig"] }
@@ -62,6 +63,8 @@ libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 fsevent-sys = "4.1"
+security-framework = "3.7"
+core-foundation = "0.10"
 block2 = "0.5.1"
 block2-06 = { package = "block2", version = "0.6.2" }
 objc2 = "0.5.2"

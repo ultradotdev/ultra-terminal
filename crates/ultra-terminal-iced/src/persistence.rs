@@ -305,6 +305,9 @@ pub struct CandidateConfig {
     pub terminal_mouse_bypass_modifier: TerminalMouseBypassModifier,
     pub terminal_scroll_direction: TerminalScrollDirection,
     pub confirm_paste: bool,
+    pub activity_notifications: bool,
+    pub zsh_suggestions: bool,
+    pub prompt_editing: bool,
     // Earlier review builds saved true by default. Require a fresh opt-in.
     #[serde(rename = "plaintext_recovery_opt_in")]
     pub crash_recovery: bool,
@@ -336,6 +339,9 @@ impl Default for CandidateConfig {
             terminal_mouse_bypass_modifier: TerminalMouseBypassModifier::Shift,
             terminal_scroll_direction: TerminalScrollDirection::Natural,
             confirm_paste: true,
+            activity_notifications: false,
+            zsh_suggestions: false,
+            prompt_editing: false,
             crash_recovery: false,
             restore_workspace: true,
             default_directory: home_directory(),

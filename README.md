@@ -4,9 +4,9 @@
 
 **A Mac terminal that remembers how you work on each project.**
 
-Apple Silicon · macOS 13+ · 0.5.2 prerelease
+Apple Silicon · macOS 13+ · 0.6.0
 
-[Build from source](#build-and-run) · [User guide](docs/user-guide.md) · [What’s new](CHANGELOG.md)
+[Download for Mac](https://github.com/ultradotdev/ultra-terminal/releases/latest) · [Build from source](#source-build) · [User guide](docs/user-guide.md) · [What’s new](CHANGELOG.md)
 
 You open a terminal to run one command. Twenty minutes later you’ve got a dev
 server running, an agent editing three files, and a browser pointed at localhost.
@@ -20,6 +20,19 @@ Ultra Terminal is a native macOS app built in Rust. Each project gets its own
 shells, split panes, editor, web previews and Inspector. For the days when you
 really do just need one command, there’s always a plain terminal at the top
 of the sidebar.
+
+## Install
+
+[Download the latest DMG](https://github.com/ultradotdev/ultra-terminal/releases/latest)
+and drag Ultra Terminal into Applications. Or install it with Homebrew.
+
+```sh
+brew install --cask ultradotdev/tap/ultra-terminal
+```
+
+Already running 0.5.2 or later? Choose **Ultra Terminal → Check for Updates…**.
+To download updates in the background and install them when you quit, choose
+**Preferences → General → Updates → On quit**.
 
 ## Start with a shell. Keep the good setups.
 
@@ -35,6 +48,17 @@ open the project picker. Use **Choose or Create Folder…** to browse elsewhere.
 Even after you quit, Ultra Terminal remembers the layout, open files and
 working directories. Shells start fresh on relaunch. Use `tmux` for jobs you
 want to keep running across quits.
+
+## Find the failure without running the build again
+
+You switched projects while the tests ran. A failed tab tells you where to
+look. Press **⌘F** to search the output, or choose **Copy Last Output** in
+a local Zsh tab to grab the result without the command or the next prompt.
+Scroll back to check the context and your selection stays with the text.
+
+If you’d rather leave the window behind, turn on **Activity notifications**.
+Get a heads-up for long commands and terminal bells without putting the
+command, its output or your working directory on the notification.
 
 ## See what your agent actually changed
 
@@ -57,6 +81,14 @@ your code more room. The same WebKit page stays live as you move it.
 You can also open a local HTML file, inspect an SVG, or check a generated PDF
 without leaving the project.
 
+## Keep your shell setup portable
+
+Open **Preferences → Shell & Connections** to add an alias, edit an SSH
+host or connect in a new tab. Changes go into your regular shell and SSH
+files, so they work in other terminals too. Review the changes before saving.
+Ultra backs up the file locally and encrypts it with a key in your Mac’s
+Keychain before applying a form edit.
+
 ## Make it yours
 
 Bring your Zsh history, Powerline prompt and favorite terminal apps. Ultra
@@ -69,7 +101,7 @@ right. Replay it anytime from **Help → Take the Tour**.
 
 ## Source build
 
-**0.5.2 is in private review.** You’ll need an Apple Silicon Mac running
+You’ll need an Apple Silicon Mac running
 macOS 13 or later, Xcode Command Line Tools, Git, a current Rust toolchain
 with the `aarch64-apple-darwin` target. Agent CLIs are optional.
 

@@ -13,6 +13,7 @@ pub struct Grid {
     scrollback: std::collections::VecDeque<crate::row::Row>,
     scrollback_len: usize,
     scrollback_offset: usize,
+    first_row: u64,
 }
 
 impl Grid {
@@ -29,6 +30,7 @@ impl Grid {
             scrollback: std::collections::VecDeque::new(),
             scrollback_len,
             scrollback_offset: 0,
+            first_row: 0,
         }
     }
 
@@ -189,6 +191,19 @@ impl Grid {
     pub fn drawing_cell_mut(&mut self, pos: Pos) -> Option<&mut crate::Cell> {
         self.drawing_row_mut(pos.row)
             .and_then(|r| r.get_mut(pos.col))
+    }
+
+    pub fn history_bounds(&self) -> (u64, u64) {
+        (self.first_row, self.first_row + self.scrollback.len() as u64)
+    }
+
+    pub fn history_row(&self, id: u64) -> Option<&crate::row::Row> {
+        let index = usize::try_from(id.checked_sub(self.first_row)?).ok()?;
+        if index < self.scrollback.len() {
+            self.scrollback.get(index)
+        } else {
+            self.rows.get(index - self.scrollback.len())
+        }
     }
 
     pub fn scrollback_len(&self) -> usize {
@@ -536,6 +551,7 @@ impl Grid {
                 self.scrollback.push_back(removed);
                 while self.scrollback.len() > self.scrollback_len {
                     self.scrollback.pop_front();
+                    self.first_row += 1;
                 }
                 if self.scrollback_offset > 0 {
                     self.scrollback_offset = self.scrollback.len().min(self.scrollback_offset + 1);

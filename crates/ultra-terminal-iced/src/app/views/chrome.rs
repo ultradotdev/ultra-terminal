@@ -28,7 +28,7 @@ impl App {
                 WorkspaceTab::Terminal(tab) => PaneTabPresentation {
                     id: entry.id,
                     kind: PaneTabKind::Shell,
-                    label: tab.display_title(),
+                    label: workspace::Attention::title(tab.attention(), tab.display_title()),
                     navigator_label: compact_path(&tab.working_directory),
                     tooltip: tab.title_tooltip(),
                     selected: workspace.active_tab_id == Some(entry.id),
@@ -72,7 +72,7 @@ impl App {
                     }
                 }
                 WorkspaceTab::Agent(tab) => {
-                    let label = tab.title.clone();
+                    let label = workspace::Attention::title(tab.unread, tab.title.clone());
                     PaneTabPresentation {
                         id: entry.id,
                         kind: PaneTabKind::Agent,

@@ -97,8 +97,8 @@ use crate::workspace::{
     Project, ProjectId, ProjectRootRuntime, PtyTabScope, RootGeneration, ScopedTerminalMouseEvent,
     SplitAxis, SplitPlacement, TabId, TabTransferRequest, TerminalGeometry,
     TerminalMotionQueueResult, TerminalPointerCapture, TerminalPointerCaptureKind,
-    TerminalRuntimeScope, TerminalSelection, TerminalTabScope, WorkspacePane, WorkspacePaneId,
-    WorkspaceSplitAddress, WorkspaceTab, WorkspaceTabId,
+    TerminalRuntimeScope, TerminalTabScope, WorkspacePane, WorkspacePaneId, WorkspaceSplitAddress,
+    WorkspaceTab, WorkspaceTabId,
 };
 use crate::{font, palette, persistence, workspace};
 
@@ -142,6 +142,8 @@ mod messages;
 mod routing;
 mod shell_compatibility;
 mod subscriptions;
+mod shell_config;
+mod terminal_tools;
 mod tour;
 pub(crate) use tour::Action as TourAction;
 mod views;
@@ -453,7 +455,7 @@ impl App {
             && !startup.legacy_available
             && matches!(launch_mode, LaunchMode::Normal | LaunchMode::Project(_));
         let mut app = Self {
-            paths: startup.paths,
+            paths: startup.paths.clone(),
             config: startup.config,
             launch_mode: launch_mode.clone(),
             window: WindowController {
@@ -480,6 +482,8 @@ impl App {
                 product_migration_start_fresh_confirmation: false,
             },
             workbench: WorkbenchController {
+                last_notice: None,
+                terminal_find: None,
                 pending_paste: None,
                 recovery_notice,
                 command_registry: CommandRegistry::new(),
@@ -522,6 +526,7 @@ impl App {
             },
             focus: FocusController::default(),
             preferences: PreferencesController {
+                shell_config:shell_config::State::new(startup.paths.config_dir),
                 category: PreferencesCategory::General,
                 theme_names,
                 custom_theme_names,

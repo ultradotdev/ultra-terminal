@@ -11,7 +11,7 @@ HEIGHT="${UI_DELIVERY_HEIGHT:-1117}"
 FIXTURE_STATE="${1:-general}"
 
 case "$FIXTURE_STATE" in
-  general|appearance|terminal|workspace|keybindings|conflict|warning|theme-font) ;;
+  general|appearance|terminal|connections|ssh-edit|workspace|keybindings|conflict|warning|theme-font) ;;
   *) echo "Unknown Preferences fixture state: $FIXTURE_STATE" >&2; exit 1 ;;
 esac
 

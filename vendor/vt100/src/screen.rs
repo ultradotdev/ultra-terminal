@@ -606,6 +606,21 @@ impl Screen {
         self.attrs.hyperlink_id = hyperlink_id;
     }
 
+    /// Absolute indices of the oldest retained row and first live row.
+    pub fn history_bounds(&self) -> (u64, u64) {
+        self.grid().history_bounds()
+    }
+
+    /// Read a retained cell without disturbing the user's viewport.
+    pub fn history_cell(&self, id: u64, col: u16) -> Option<&crate::Cell> {
+        self.grid().history_row(id)?.get(col)
+    }
+
+    /// Whether this row continues onto the next display row.
+    pub fn history_wrapped(&self, id: u64) -> bool {
+        self.grid().history_row(id).is_some_and(crate::row::Row::wrapped)
+    }
+
     pub(crate) fn grid(&self) -> &crate::grid::Grid {
         if self.mode(MODE_ALTERNATE_SCREEN) {
             &self.alternate_grid

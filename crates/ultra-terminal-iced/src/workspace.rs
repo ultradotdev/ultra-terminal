@@ -584,8 +584,18 @@ impl PtyTabRuntime {
         })
     }
 
-    pub fn spawn_shell(shell: PathBuf, cwd: PathBuf, scrollback: usize) -> Result<Self> {
-        Self::spawn(TerminalSpawnCommand::Shell(shell), cwd, scrollback)
+    pub fn spawn_shell(config: &CandidateConfig, cwd: PathBuf) -> Result<Self> {
+        let shell = PathBuf::from(&config.shell);
+        let command = if config.zsh_suggestions || config.prompt_editing {
+            TerminalSpawnCommand::ShellWithOptions {
+                shell,
+                suggestions: config.zsh_suggestions,
+                prompt_editing: config.prompt_editing,
+            }
+        } else {
+            TerminalSpawnCommand::Shell(shell)
+        };
+        Self::spawn(command, cwd, config.scrollback)
     }
 
     pub fn spawn_program(
@@ -629,15 +639,35 @@ impl DerefMut for TerminalTab {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TerminalSelection {
-    pub start: (u16, u16),
-    pub end: (u16, u16),
-}
+pub type TerminalSelection = ultra_terminal_core::buffer::Span;
 
-impl TerminalSelection {
-    pub fn visible(self) -> Option<((u16, u16), (u16, u16))> {
-        (self.start != self.end).then_some((self.start, self.end))
+impl PtyTabRuntime {
+    pub fn begin_selection(&mut self, start: (u16, u16), end: (u16, u16)) {
+        self.view.selection = self
+            .engine
+            .lock()
+            .ok()
+            .map(|e| e.viewport().span(start, end));
+    }
+    pub fn extend_selection(&mut self, row: u16, col: u16) {
+        if let Some(sel) = &mut self.view.selection
+            && let Ok(e) = self.engine.lock()
+        {
+            sel.end = e.viewport().position(row, col);
+        }
+    }
+    pub fn visible_span(&self) -> Option<TerminalSelection> {
+        self.view
+            .selection
+            .filter(|s| s.start != s.end || self.view.pointer_capture.is_none())
+    }
+    pub fn has_selection(&self) -> bool {
+        self.visible_span()
+            .is_some_and(|s| self.engine.lock().is_ok_and(|e| e.viewport().contains(s)))
+    }
+    pub fn selected_text(&self) -> Option<String> {
+        let sel = self.visible_span()?;
+        self.engine.lock().ok()?.buffer_text(sel)
     }
 }
 
@@ -717,7 +747,15 @@ pub enum TerminalPointerCaptureKind {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TerminalTabActivity {
+    pub outcome: Option<(i32, std::time::Duration)>,
+    pub output: Option<TerminalSelection>,
+    pub previous: std::collections::VecDeque<TerminalSelection>,
+    pub index: Option<usize>,
+    pub unread: Option<Attention>,
     pub running_command: Option<CommandLabel>,
+    outer_command: Option<CommandLabel>,
+    osc_running: bool,
+    pub last_from_osc: bool,
     pub last_command: Option<CommandLabel>,
     pub osc_title: Option<String>,
 }
@@ -745,8 +783,7 @@ impl TerminalTab {
         cwd: PathBuf,
         config: &CandidateConfig,
     ) -> Result<Self> {
-        let runtime =
-            PtyTabRuntime::spawn_shell(PathBuf::from(&config.shell), cwd, config.scrollback)?;
+        let runtime = PtyTabRuntime::spawn_shell(config, cwd)?;
         Ok(Self {
             id,
             legacy_title,
@@ -761,12 +798,17 @@ impl TerminalTab {
     }
 
     pub fn has_active_process(&self) -> bool {
-        self.is_running() && self.activity.running_command.is_some()
+        self.is_running()
+            && (self.activity.running_command.is_some()
+                || self.activity.osc_running
+                || self.activity.outer_command.is_some())
     }
 
     pub fn mark_process_exited(&mut self) {
         self.process_exited = true;
         self.activity.running_command = None;
+        self.activity.outer_command = None;
+        self.activity.osc_running = false;
     }
 
     pub fn display_title(&self) -> String {
@@ -792,10 +834,38 @@ impl TerminalTab {
     }
 
     pub fn command_started(&mut self, raw: String) {
+        self.activity.unread = None;
+        self.activity.outcome = None;
+        self.activity.outer_command = None;
+        self.activity.osc_running = false;
         self.activity.running_command = Some(CommandLabel::from_raw(raw));
     }
 
+    pub fn osc_command_started(&mut self, label: Option<String>) {
+        let activity = &mut self.activity;
+        activity.unread = None;
+        activity.outcome = None;
+        // Keep the outer SSH process alive for close confirmation between commands.
+        if activity.outer_command.is_none() {
+            activity.outer_command = activity.running_command.take();
+        }
+        activity.osc_running = true;
+        activity.last_command = None;
+        activity.running_command = label.map(CommandLabel::from_raw);
+    }
+
+    pub fn osc_command_finished(&mut self) {
+        self.activity.osc_running = false;
+        self.activity.last_from_osc = true;
+        self.activity.last_command = self.activity.running_command.take();
+    }
+
     pub fn command_finished(&mut self) {
+        self.activity.osc_running = false;
+        self.activity.last_from_osc = false;
+        if let Some(outer) = self.activity.outer_command.take() {
+            self.activity.running_command = Some(outer);
+        }
         if let Some(command) = self.activity.running_command.take() {
             self.activity.last_command = Some(command);
         }
@@ -822,7 +892,45 @@ pub enum AgentRuntimeState {
     Dormant,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Attention {
+    Running,
+    Done,
+    Failed,
+    Bell,
+}
+impl Attention {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Running => "▶",
+            Self::Done => "✓",
+            Self::Failed => "×",
+            Self::Bell => "!",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Running => "Running",
+            Self::Done => "Finished",
+            Self::Failed => "Command failed",
+            Self::Bell => "Needs attention",
+        }
+    }
+    pub fn title(state: Option<Self>, title: String) -> String {
+        state.map_or_else(|| title.clone(), |v| format!("{} {title}", v.symbol()))
+    }
+}
+impl TerminalTab {
+    pub fn attention(&self) -> Option<Attention> {
+        self.activity.unread.or_else(|| {
+            (self.is_running()
+                && (self.activity.osc_running || self.activity.running_command.is_some()))
+            .then_some(Attention::Running)
+        })
+    }
+}
 pub struct AgentTab {
+    pub unread: Option<Attention>,
     pub id: AgentTabId,
     pub provider: AgentProviderId,
     pub session: Option<AgentSessionKey>,
@@ -846,6 +954,7 @@ impl AgentTab {
     ) -> Self {
         Self {
             id: Self::allocate_id(),
+            unread: None,
             provider,
             session,
             title,
@@ -873,6 +982,7 @@ impl AgentTab {
         )?;
         Ok(Self {
             id: Self::allocate_id(),
+            unread: None,
             provider,
             session: launch.pending_session,
             title,
@@ -1406,6 +1516,49 @@ impl PaneWorkspace {
             .map(|tab| tab.working_directory.clone())
             .unwrap_or_else(|| fallback_cwd.to_path_buf());
         self.add_tab_at(next_tab_id, cwd, config)
+    }
+
+    pub fn add_ssh(
+        &mut self,
+        next_tab_id: &mut TerminalTabId,
+        host: String,
+        scrollback: usize,
+    ) -> Result<TerminalTabId> {
+        anyhow::ensure!(
+            !host.is_empty()
+                && !host.starts_with('-')
+                && host
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
+            "Invalid SSH alias"
+        );
+        let id = *next_tab_id;
+        let cwd = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or_else(|| anyhow::anyhow!("Home directory unavailable"))?;
+        let runtime = PtyTabRuntime::spawn_program(
+            "/usr/bin/ssh".into(),
+            vec!["--".into(), host.clone().into()],
+            vec![],
+            cwd,
+            scrollback,
+        )?;
+        let mut tab = TerminalTab {
+            id,
+            legacy_title: host.clone(),
+            runtime,
+            activity: Default::default(),
+            process_exited: false,
+        };
+        tab.command_started(format!("ssh {host}"));
+        *next_tab_id = next_tab_id.saturating_add(1);
+        let entry = WorkspaceTabId::allocate();
+        self.tabs.push(WorkspaceTabEntry {
+            id: entry,
+            content: WorkspaceTab::Terminal(tab),
+        });
+        self.active_tab_id = Some(entry);
+        Ok(id)
     }
 
     pub fn add_tab_at(
@@ -2834,6 +2987,16 @@ pub struct Project {
 }
 
 impl Project {
+    pub fn attention(&self) -> Option<Attention> {
+        self.general_workspaces()
+            .flat_map(|(_, w)| {
+                w.terminal_tabs()
+                    .filter_map(TerminalTab::attention)
+                    .chain(w.agent_tabs().filter_map(|a| a.unread))
+            })
+            .max()
+    }
+
     pub fn accepts_scope(&self, active_project_id: ProjectId, scope: PaneScope) -> bool {
         self.id == active_project_id
             && self.id == scope.project_id
@@ -4860,6 +5023,19 @@ mod tests {
         tab.command_finished();
         assert!(!tab.has_active_process());
 
+        tab.command_started("ssh gantry".to_owned());
+        tab.osc_command_started(Some("uptime".to_owned()));
+        assert_eq!(tab.title_tooltip(), "uptime");
+        tab.osc_command_finished();
+        assert!(tab.has_active_process());
+        assert_eq!(tab.attention(), None);
+        tab.osc_command_started(None);
+        tab.osc_command_finished();
+        assert!(tab.activity.last_command.is_none());
+        tab.command_finished();
+        assert_eq!(tab.title_tooltip(), "ssh gantry");
+        assert!(!tab.has_active_process());
+
         tab.command_started("sleep 10".to_owned());
         tab.mark_process_exited();
 
@@ -4925,6 +5101,7 @@ mod tests {
             .add_tab(&mut next_tab_id, root.path(), &config)
             .unwrap();
         let first_selection = TerminalSelection {
+            alternate: false,
             start: (1, 2),
             end: (1, 5),
         };
@@ -4935,6 +5112,17 @@ mod tests {
             pixel_height: 640,
         };
 
+        let tab = workspace.tab_mut(first).unwrap();
+        tab.begin_selection((7, 12), (7, 12));
+        tab.view.pointer_capture = Some(TerminalPointerCapture {
+            button: TerminalMouseButton::Left,
+            last_cell: TerminalCellPoint { row: 7, col: 12 },
+            kind: TerminalPointerCaptureKind::LocalSelection,
+        });
+        assert!(tab.visible_span().is_none());
+        tab.extend_selection(7, 13);
+        assert!(tab.visible_span().is_some());
+        tab.view.pointer_capture = None;
         workspace.tab_mut(first).unwrap().view.selection = Some(first_selection);
         workspace.tab_mut(second).unwrap().view.last_geometry = Some(second_geometry);
 

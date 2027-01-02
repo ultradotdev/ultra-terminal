@@ -231,6 +231,8 @@ pub(crate) fn tab_drag_threshold_crossed(origin: Point, current: Point) -> bool 
 }
 
 pub(crate) struct WorkbenchController {
+    pub(in crate::app) last_notice: Option<Instant>,
+    pub(in crate::app) terminal_find: Option<terminal_tools::Find>,
     pub pending_paste: Option<(PtyTabScope, String)>,
     pub recovery_notice: bool,
     pub command_registry: CommandRegistry,
